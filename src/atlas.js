@@ -79,18 +79,9 @@ export function createAtlas({ owner, select, close, travel }) {
     if (flying) get('#skipCruise').click();
     else close(!get('.previewLayer').hidden);
   };
-  function show(current, selected, ship) {
+  function show(current, selected) {
     if (!dialog.childElementCount) build();
     flying = false;
-    if (ship) {
-      for (const q of ['.shuttle', '.jet']) {
-        const image = new Image();
-        image.className = 'rocket';
-        image.alt = '';
-        image.src = ship;
-        get(q).replaceChildren(image);
-      }
-    }
     get('.transit').hidden = true;
     const layer = get('.previewLayer'),
       area = get('.atlasMap');
@@ -144,15 +135,14 @@ export function createAtlas({ owner, select, close, travel }) {
     if (dialog.open) dialog.close();
     delete dialog.dataset.selected;
   }
-  function fly(destination, skip) {
+  function fly(title, skip) {
     if (!dialog.childElementCount) build();
     flying = true;
     get('.previewLayer').hidden = true;
     get('.atlasMap').hidden = true;
     get('.transit').hidden = false;
     get('#skipCruise').onclick = skip;
-    get('.transit strong').textContent =
-      destination === 'home' ? 'Летим домой' : 'Курс на «' + map[destination].title + '»';
+    get('.transit strong').textContent = title;
     if (!dialog.open) dialog.showModal();
     get('#skipCruise').focus({ preventScroll: true });
   }

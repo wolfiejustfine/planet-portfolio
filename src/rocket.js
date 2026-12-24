@@ -297,7 +297,11 @@ export function spaceport(world, player, hero, shadow, audio) {
     target = v(),
     orientation = new T.Quaternion();
   const upright = new T.Quaternion().setFromAxisAngle(v(1, 0, 0), PI / 2);
-  const duration = () => (takeoff ? 4.65 : 3.08);
+  const liftOff = 3.22,
+    flightTime = 2.45,
+    touchDown = 1.03;
+  const pilot = { text: '', level: 0, thrust: 0, warp: 0, bank: 0, glint: 0 };
+  let inside = false;
 
   const observer = v();
   function idle(active, t, camera) {
@@ -332,8 +336,12 @@ export function spaceport(world, player, hero, shadow, audio) {
   function say(text) {
     if (caption !== text) status((caption = text));
   }
-  function tick(t, camera, focus, w, h) {
+  function tick(elapsed, camera, focus, w, h) {
     const out = takeoff;
+    // Touchdown and its exit choreography are timed from the same instant.
+    const t = out ? elapsed : elapsed - flightTime + touchDown;
+    inside = out ? t >= 2.82 : t < 1.15;
+    player.visible = !inside;
     const intro = out ? 1 - smooth(t, 0, 0.73) : 0;
     const end = out ? 0 : smooth(t, 2.29, 3.08);
     // Time on the pad runs forward for boarding and backward for disembarking.
@@ -344,9 +352,8 @@ export function spaceport(world, player, hero, shadow, audio) {
     const jumping = clamp((padTime - 1.72) / 0.73, 0, 1);
     const arc = 4 * jumping * (1 - jumping);
     const seat = smooth(padTime, 2.32, 2.52);
-    const rocketTime = out ? clamp((t - 3.18) / 1.47, 0, 1) : clamp(1 - t / 1.03, 0, 1);
-    const distance = rocketTime * rocketTime;
-    const altitude = distance * 19.7;
+    const progress = clamp((out ? t - liftOff : touchDown - t) / flightTime, 0, 1);
+    const altitude = 78 * progress ** 2.6;
     const burn = out ? smooth(t, 2.99, 3.26) : 1 - smooth(t, 0.93, 1.15);
     const push = out
       ? 0.065 * Math.sin(PI * smooth(t, 3.05, 3.34))
@@ -354,7 +361,7 @@ export function spaceport(world, player, hero, shadow, audio) {
     const settle = out ? 0 : Math.sin(PI * smooth(t, 1.08, 1.34)) * 0.065;
     ship.position.y = altitude + push + settle + (1 - appear) * 0.39;
     ship.scale.setScalar(appear);
-    ship.visible = appear > 0.001;
+    ship.visible = !inside && appear > 0.001;
     hinge.rotation.y = hatch * 1.94;
     // Dim the cabin light as the traveller passes directly beneath it.
     lamp.intensity = appear * 2.04 * (1 - 0.94 * (smooth(padTime, 1.91, 2.15) - smooth(padTime, 2.23, 2.41)));
@@ -435,70 +442,83 @@ export function spaceport(world, player, hero, shadow, audio) {
     if (lastTime >= 0 && lastTime < threshold && t >= threshold) out ? audio.jump() : audio.land();
     if (lastTime >= 0 && lastTime < 2.8 && t >= 2.8 && out) audio.door();
     lastTime = t;
-    if (out) say(t < 1.53 ? 'Вызываем ракету' : t < 3.12 ? 'Экипаж на борт!' : 'Поехали!');
-    else say(t < 1.2 ? 'Заходим на посадку' : t < 2.4 ? 'Мягкая посадка!' : 'Можно гулять!');
+    if (inside) {
+      // The visor replaces the exterior hull. Start at eye level on the pad,
+      // rise past the buildings, then bank into an arc above the plaza.
+      const rise = ship.position.y;
+      const bend = smooth(progress, 0.04, 0.74);
+      const bank = Math.sin(progress * PI) * (out ? 1 : -1);
+      const pad = R + 0.172;
+      camera.position.set(-rise * 0.24 * bend, -seatDepth + rise * (0.35 + 0.59 * bend), pad + port + rise);
+      target.set(0, -6.5 * (1 - smooth(progress, 0.02, 0.49)), pad * (1 - smooth(progress, 0.3, 0.76)));
+      camera.up.set(0, 0, 1);
+      camera.lookAt(target);
+      camera.rotateZ(0.082 * bank);
+      // The planet drops beneath the canopy as we point towards the stars.
+      if (out) camera.rotateX(1.09 * smooth(progress, 0.74, 1));
+      camera.fov = 61 + 8 * bend + 17 * (1 - smooth(w / h, 0.48, 1.3));
+      camera.setViewOffset(w, h, 0, h * 0.081, w, h);
+      camera.updateMatrixWorld();
+      focus.copy(target);
+      orbit = smooth(progress, 0.27, 0.68);
+      stars.style.setProperty('--orbit', orbit);
+      pilot.glint = out ? 0 : 1 - smooth(elapsed, 0, 0.45);
+      pilot.text = out
+        ? t < liftOff
+          ? 'К старту!'
+          : progress < 0.8
+            ? 'Взлёт'
+            : 'На орбите'
+        : progress > 0.34
+          ? 'Снижение'
+          : t < touchDown
+            ? 'Посадка'
+            : 'На месте!';
+      pilot.level = progress;
+      pilot.thrust = out
+        ? 0.12 + 0.83 * smooth(t, 2.88, 3.98) - 0.69 * smooth(progress, 0.89, 1)
+        : 0.15 + 0.85 * progress;
+      pilot.warp = out
+        ? smooth(progress, 0.79, 0.92) * (1 - smooth(progress, 0.92, 1))
+        : 1 - smooth(elapsed, 0, 0.61);
+      pilot.bank = bank;
+      say(pilot.text);
+      return out && progress >= 1;
+    }
+    orbit = 0;
+    stars.style.removeProperty('--orbit');
+    say(
+      out
+        ? t < 1.53
+          ? 'Вызываем ракету'
+          : 'Экипаж на борт!'
+        : t < 2.4
+          ? 'Мягкая посадка!'
+          : 'Можно гулять!',
+    );
     const wide = w / h;
     const frame = mix(1.04, h < 530 ? 0.93 : 0.844, smooth(padTime, 1.58, 2.92));
     const cameraRange = Math.max(7.5, 5.65 / wide) * frame;
-    const pull = Math.pow(distance, 0.79);
-    const lookHeight = 1.565 + altitude * (0.93 - 0.59 * pull);
-    const angle = mix(0.194 - 0.142 * smooth(padTime, 1.4, 2.65), 1.045, pull);
-    const range = mix(cameraRange, Math.max(58, 36 / wide), pull);
-    orbit = smooth(rocketTime, 0.4, 0.98);
-    stars.style.setProperty('--orbit', orbit);
-    const azimuth = -0.178 * (1 - smooth(padTime, 1.53, 2.83)) + 0.148 * pull;
-    target.set(-0.275 * shift, 0, R + 0.172 + lookHeight);
+    const angle = 0.194 - 0.142 * smooth(padTime, 1.4, 2.65);
+    const azimuth = -0.178 * (1 - smooth(padTime, 1.53, 2.83));
+    target.set(-0.275 * shift, 0, R + 0.172 + 1.565);
     camera.position
       .set(Math.sin(azimuth) * Math.cos(angle), -Math.cos(azimuth) * Math.cos(angle), Math.sin(angle))
-      .multiplyScalar(range)
+      .multiplyScalar(cameraRange)
       .add(target);
     camera.up.set(0, 0, 1);
     camera.lookAt(target);
     camera.position.lerp(initial.camera, intro + end);
     camera.quaternion.slerp(initial.angle, intro + end);
     camera.fov = mix(36, initial.fov, intro + end);
-    camera.setViewOffset(w, h, 0, (0.107 * pull - 0.024) * h * (1 - intro - end), w, h);
+    camera.setViewOffset(w, h, 0, -0.024 * h * (1 - intro - end), w, h);
     camera.updateMatrixWorld();
     focus.copy(target);
-    return t >= duration();
-  }
-  // Photograph the same vehicle for the chart. The model and the traveller
-  // share their meshes and vertex tints with the original WebGL scene.
-  function portrait(renderer, studio) {
-    const cabin = ship.clone(),
-      pilot = hero.body.clone();
-    cabin.visible = true;
-    cabin.position.set(0, 0, 0);
-    cabin.scale.setScalar(1);
-    cabin.getObjectByName('hatch').rotation.y = 0;
-    const plume = cabin.getObjectByName('plume');
-    plume.visible = true;
-    plume.scale.y = 0.69;
-    cabin.getObjectByName('cabin light').intensity = 2.04;
-    pilot.position.set(0, port - 1.37 * 0.95, seatDepth);
-    pilot.rotation.set(0, 0, 0);
-    pilot.scale.setScalar(0.95);
-    const lens = new T.OrthographicCamera(-1.5, 1.5, 3.54, -1.26, 0.1, 24);
-    lens.position.z = 10;
-    const c = document.createElement('canvas');
-    const surface = renderer.domElement;
-    const scale = Math.min(1, surface.width / 240, surface.height / 384);
-    c.width = Math.floor(240 * scale);
-    c.height = Math.floor(384 * scale);
-    const vp = renderer.getViewport(new T.Vector4());
-    studio.add(cabin, pilot);
-    try {
-      renderer.setViewport(0, 0, c.width / renderer.getPixelRatio(), c.height / renderer.getPixelRatio());
-      renderer.clear();
-      renderer.render(studio, lens);
-      c.getContext('2d').drawImage(surface, 0, c.height - surface.height);
-      return c.toDataURL();
-    } finally {
-      renderer.setViewport(vp);
-      studio.remove(cabin, pilot);
-    }
+    return !out && t >= 3.08;
   }
   function stop() {
+    player.visible = true;
+    inside = false;
     orbit = 0;
     stars.style.removeProperty('--orbit');
     stage.visible = false;
@@ -510,7 +530,9 @@ export function spaceport(world, player, hero, shadow, audio) {
     tick,
     stop,
     beacon,
-    portrait,
+    get pilot() {
+      return inside ? pilot : null;
+    },
     get orbit() {
       return orbit;
     },

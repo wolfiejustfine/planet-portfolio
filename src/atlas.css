@@ -347,6 +347,10 @@ body[data-planet]:not([data-planet='home']) #profile b {
   background: white;
 }
 .passport strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: clamp(19px, min(2.25vw, 4dvh), 31px);
   font-weight: 1000;
   letter-spacing: -0.7px;
@@ -440,6 +444,7 @@ body[data-planet]:not([data-planet='home']) #profile b {
   filter: drop-shadow(0 7px 9px #2c25613b);
 }
 #previewName {
+  overflow-wrap: anywhere;
   display: block;
   font: 900 15px nunito;
   color: #5940c5;
@@ -926,11 +931,16 @@ body[data-flight] #toast {
 body.walking[data-flight] #specks {
   opacity: 1;
 }
-body[data-flight] #specks::before {
+body[data-flight] #specks::before,
+body[data-pilot='map'] #specks::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 38% 115%, #31afe8, #5947bf 46%, #14194e 95%);
+  background:
+    radial-gradient(ellipse at 82% 83%, #af50c894, transparent 58%),
+    radial-gradient(ellipse at 12% 50%, #148fed83, transparent 50%),
+    radial-gradient(ellipse at 66% -23%, #5242bd, transparent 69%),
+    linear-gradient(164deg, #121b54 15%, #242879 52%, #542597 80%, #a75eaa);
   opacity: var(--orbit, 0);
 }
 body[data-flight]:not(.dark) #specks i {
@@ -979,5 +989,138 @@ body[data-flight]:not(.dark) #specks i {
     font-size: 13px;
     padding: 0 12px;
     top: 10px;
+  }
+}
+
+/* Instruments are drawn by the game renderer below the interactive chart. */
+body[data-pilot] #hud,
+body[data-pilot] #labels,
+body[data-pilot] #atlas :is(.shuttle, .jet, .spaceStars),
+body[data-pilot] #atlas::before,
+body[data-pilot] #atlas::after {
+  display: none;
+}
+body[data-pilot] #atlas,
+body[data-pilot] #atlas::backdrop,
+body[data-pilot] #atlas .transit {
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body[data-pilot] #flightCaption,
+body[data-pilot] #atlas .transit strong {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+body.walking[data-pilot] #specks {
+  opacity: 1;
+}
+body[data-pilot='map'] #specks::before,
+body[data-pilot='cruise'] #specks::before {
+  opacity: 1;
+}
+body[data-pilot='cruise']:not(.dark) #specks i {
+  opacity: var(--op);
+}
+body[data-pilot] #atlas .atlasMap {
+  padding: max(6.5dvh, env(safe-area-inset-top)) 7vw 24dvh;
+  justify-content: flex-start;
+}
+body[data-pilot] #atlas h2 {
+  font-size: clamp(23px, min(5.5dvh, 5vw), 56px);
+}
+body[data-pilot] #atlas header p {
+  margin: 2px 0;
+  font-size: clamp(13px, min(2.4dvh, 2vw), 20px);
+}
+body[data-pilot] #atlas header .xclose {
+  background: #24346bd9;
+  right: max(5vw, env(safe-area-inset-right));
+  top: max(6.5dvh, env(safe-area-inset-top));
+}
+body[data-pilot] .orbits {
+  flex: 1;
+  max-height: 800px;
+}
+body[data-pilot] [data-world] {
+  --diam: min(23vw, 30dvh, 337px);
+  top: 37%;
+}
+body[data-pilot] [data-world='amber'],
+body[data-pilot] [data-world='aurora'] {
+  top: 21%;
+}
+body[data-pilot] .passport {
+  margin-top: -1dvh;
+  padding: 8px 10px;
+}
+body[data-pilot] .passport strong {
+  font-size: clamp(17px, 3.2dvh, 29px);
+}
+body[data-pilot] .passport b {
+  font-size: clamp(13px, 2.1dvh, 18px);
+  margin: 1px 0 3px;
+}
+body[data-pilot] .here {
+  bottom: calc(100% + 6px);
+}
+@media (orientation: portrait) {
+  body[data-pilot] #atlas .atlasMap {
+    padding: max(7vw, env(safe-area-inset-top)) 5vw min(34vw, 25dvh);
+  }
+  body[data-pilot] #atlas h2 {
+    font-size: clamp(22px, min(7.5vw, 4.7dvh), 50px);
+  }
+  body[data-pilot] #atlas header .xclose {
+    top: max(6vw, env(safe-area-inset-top));
+    right: max(4vw, env(safe-area-inset-right));
+  }
+  body[data-pilot] .orbits [data-world] {
+    top: auto;
+    --diam: min(41vw, 18dvh);
+  }
+  body[data-pilot] .passport {
+    min-width: min(44vw, 290px);
+    max-width: min(44vw, 290px);
+    margin-top: 0;
+    padding: 6px 3px;
+  }
+  body[data-pilot] .passport strong {
+    font-size: clamp(16px, min(4.9vw, 2.8dvh), 26px);
+  }
+  body[data-pilot] .passport b {
+    font-size: clamp(12px, min(3.8vw, 2.1dvh), 18px);
+  }
+  body[data-pilot] .here {
+    bottom: calc(100% - 1px);
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  body[data-pilot] #atlas .atlasMap {
+    padding: 5dvh 6vw 23dvh;
+  }
+  body[data-pilot] #atlas header p {
+    display: none;
+  }
+  body[data-pilot] #atlas header .xclose {
+    top: 4dvh;
+  }
+  body[data-pilot] .orbits [data-world] {
+    --diam: min(22vw, 29dvh);
+    top: 3%;
+  }
+  body[data-pilot] .passport {
+    min-width: 25vw;
+    padding: 4px;
+    margin-top: 0;
+  }
+  body[data-pilot] .passport b {
+    margin: 0;
+  }
+  body[data-pilot] .here {
+    bottom: calc(100% - 1px);
   }
 }

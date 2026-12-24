@@ -1,4 +1,5 @@
 import { spaceport } from './rocket.js';
+import { cockpit } from './cockpit.js';
 import { sparks } from './plots.js';
 import { at, height as elevation, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
@@ -127,6 +128,7 @@ export function init(canvas, labels, events) {
   function apply(profile, levels, theme, canvas, travellerProfile = profile) {
     if (develop(levels, profile)) nav.refresh();
     hero.dress(travellerProfile);
+    cabin.dress(travellerProfile.shirt);
     previewCanvas = canvas;
     if (nature !== theme) {
       nature = theme;
@@ -200,6 +202,12 @@ export function init(canvas, labels, events) {
   );
   player.add(footShadow);
   const dock = spaceport(world, player, hero, footShadow, events.audio);
+  const cabin = cockpit();
+  let cruise = null;
+  function pilotMode(value) {
+    if (value) document.body.dataset.pilot = value;
+    else delete document.body.dataset.pilot;
+  }
   let sequence = null,
     atStar = false;
   function showLaunch(value) {
@@ -1060,7 +1068,29 @@ export function init(canvas, labels, events) {
     requestAnimationFrame(frame);
     const tm = stamp(),
       dt = Math.min(0.085, tm - last);
-    if (document.hidden || contextLost || covered) return;
+    if (document.hidden || contextLost) return;
+    if (covered) {
+      // The chart is projected over the same cockpit. No world rendering
+      // or animation loop is needed while the pilot chooses a destination.
+      if (!need && !cruise) return;
+      need = false;
+      last = tm;
+      r.clear();
+      if (cruise) {
+        const t = tm - cruise.start;
+        const u = Math.min(t / cruise.duration, 1);
+        const speed = ease(Math.min(u * 4, 1));
+        cabin.draw(r, w, h, tm, {
+          text: cruise.title,
+          level: 1,
+          thrust: 0.26 + 0.74 * speed,
+          warp: speed,
+          bank: Math.sin(u * PI) * 0.5,
+          glint: Math.sqrt(u),
+        });
+      } else cabin.draw(r, w, h, tm, { text: 'Навигация', level: 1, thrust: 0.26 });
+      return;
+    }
     if (reveal) construction(tm);
     const idle =
       !need &&
@@ -1117,6 +1147,13 @@ export function init(canvas, labels, events) {
     sky(r, w, h, still.matches ? 0 : tm, night, camera, world.quaternion, sequence ? 1 : modeMix, dock.orbit);
     r.clearDepth();
     r.render(scene, camera);
+    if (sequence) {
+      const pilot = dock.pilot;
+      if (pilot) {
+        if (!document.body.dataset.pilot) pilotMode(sequence.out ? 'launch' : 'landing');
+        cabin.draw(r, w, h, tm, pilot);
+      } else if (document.body.dataset.pilot) pilotMode(null);
+    }
     if (aim && !contacts.size) {
       let hit = screen(...aim);
       canvas.style.cursor =
@@ -1143,9 +1180,10 @@ export function init(canvas, labels, events) {
     paused = true;
     outline.visible = threshold.visible = false;
     dock.start(out, camera, label);
-    sequence = { start: stamp(), done };
+    sequence = { start: stamp(), done, out };
     return () => {
       sequence = null;
+      pilotMode(null);
       dock.stop();
       arrive(saved, false);
     };
@@ -1155,7 +1193,6 @@ export function init(canvas, labels, events) {
   return {
     apply,
     rocketScene,
-    rocketPortrait: () => (contextLost ? null : dock.portrait(r, fitting)),
     get atStar() {
       return atStar;
     },
@@ -1164,8 +1201,10 @@ export function init(canvas, labels, events) {
     avoidBuild,
     bookmark,
     arrive,
-    cover(value) {
+    cover(value, title, duration) {
       covered = value;
+      cruise = title ? { title, duration, start: stamp() } : null;
+      pilotMode(value ? (title ? 'cruise' : 'map') : null);
       resetInput();
     },
     signName(name) {

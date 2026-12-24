@@ -677,7 +677,7 @@ function help() {
   tips.push([
     'Путешествовать',
     (engine
-      ? 'На звезде в центре площади нажми E или «Путешествовать». Из любой точки можно вызвать ракету кнопкой «Вселенная» или клавишей U. '
+      ? 'На звезде в центре площади нажми E или «Путешествовать». Кнопка «Вселенная» или клавиша U вызовет ракету из любой точки. Когда люк закроется, ты увидишь мир глазами пилота. '
       : 'Открой «Вселенную» или нажми U. ') +
       'Выбери планету и нажми «В гости». Через карту можно прилететь на свою площадь. Кнопка «Домой» или H вернёт тебя на прежнее место. В гостях доступны работы для знакомства.',
   ]);
@@ -1046,8 +1046,7 @@ function route(allowFlight = true, action) {
     engine?.cover(onMap);
     audio.outside(!onMap);
     if (onMap) {
-      const ship = action === 'launch' && engine ? engine.rocketPortrait() : null;
-      atlas.show(current, selected, ship);
+      atlas.show(current, selected);
     } else {
       atlas.hide();
       if (index !== -1) openSite(index, true);
@@ -1061,13 +1060,15 @@ function route(allowFlight = true, action) {
   if (action === 'launch' && onMap && engine && animate) {
     playRocket(true, reveal);
   } else if (key !== current && animate) {
-    engine?.cover(true);
+    const duration = engine && action === 'land' ? 1.65 : 1.18;
+    const title = key === 'home' ? 'Летим домой' : 'Курс на «' + destinations[key].title + '»';
+    engine?.cover(true, title, duration);
     audio.outside(false);
     flightPhase(
       'cruise',
       (done, skip) => {
-        atlas.fly(key, skip);
-        const timer = setTimeout(done, 1180);
+        atlas.fly(title, skip);
+        const timer = setTimeout(done, duration * 1000);
         return () => clearTimeout(timer);
       },
       reveal,
