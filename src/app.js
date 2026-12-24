@@ -242,17 +242,51 @@ $('#reset').onclick = () => walk(engine.walking, true);
 $('#plus').onclick = () => engine.zoomBy(1.19);
 $('#minus').onclick = () => engine.zoomBy(1 / 1.19);
 $('#night').onclick = () => night(!data.night);
-function updateSound() {
-  const b = $('#sound');
-  b.innerHTML = icon(audio.muted ? 'mute' : 'volume');
-  b.title = audio.muted ? 'Включить звуки' : 'Выключить звуки';
-  b.setAttribute('aria-pressed', String(!audio.muted));
+const soundButton = $('#sound'), mixer = $('#mixer');
+function toggleMixer(open) {
+  mixer.hidden = !open;
+  soundButton.setAttribute('aria-expanded', String(open));
 }
-updateSound();
-$('#sound').onclick = () => {
+function closeMixer() {
+  toggleMixer(false);
+  soundButton.focus({ preventScroll: true });
+}
+function updateSound() {
+  const muted = audio.muted;
+  soundButton.innerHTML = icon(muted ? 'mute' : 'volume');
+  $('#mixMute').innerHTML = muted ? icon('volume') + 'Включить звук' : icon('mute') + 'Выключить всё';
+  for (const channel of ['music', 'effects']) {
+    const slider = $('#' + channel + 'Volume');
+    const value = audio.volume(channel);
+    slider.value = value;
+    slider.style.setProperty('--level', value + '%');
+    slider.setAttribute('aria-valuetext', value + '%');
+    slider.previousElementSibling.value = value + '%';
+  }
+}
+for (const channel of ['music', 'effects']) {
+  const slider = $('#' + channel + 'Volume');
+  slider.oninput = () => {
+    audio.setVolume(channel, slider.valueAsNumber);
+    updateSound();
+  };
+}
+$('#effectsVolume').onchange = audio.button;
+$('#mixMute').onclick = () => {
   audio.toggle();
   updateSound();
 };
+updateSound();
+soundButton.onclick = e => {
+  toggleMixer(mixer.hidden);
+  if (!mixer.hidden && !e.detail) $('#musicVolume').focus();
+};
+$('#mixClose').onclick = closeMixer;
+for (const type of ['pointerdown', 'focusin']) {
+  document.addEventListener(type, e => {
+    if (!mixer.hidden && !mixer.contains(e.target) && !soundButton.contains(e.target)) toggleMixer(false);
+  }, true);
+}
 $('#jump').onpointerdown = (e) => {
   if (e.button === 0) engine?.jump();
 };
@@ -261,7 +295,7 @@ $('#jump').onclick = (e) => {
 };
 $('#hud').addEventListener('click', (e) => {
   const button = e.target.closest('button');
-  if (button && !['sound', 'jump', 'enter'].includes(button.id)) audio.button();
+  if (button && !mixer.contains(button) && !['sound', 'jump', 'enter'].includes(button.id)) audio.button();
 }, true);
 $('#all').onclick = gallery;
 $('#help').onclick = help;
@@ -306,6 +340,14 @@ document.addEventListener('pointerdown', () => { keyboardFocus = false; }, true)
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') keyboardFocus = true;
   if (e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
+  if (!mixer.hidden) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeMixer();
+      return;
+    }
+    if (mixer.contains(e.target) || (e.target === soundButton && e.code === 'Space')) return;
+  }
   if (e.code === 'KeyU' && !e.repeat) {
     openAtlas();
     return;
@@ -399,6 +441,7 @@ modal.addEventListener('click', (e) => {
 const cross =
   '<button class="xclose" aria-label="Закрыть" title="Закрыть (Esc)">' + icon('close') + '</button>';
 function show(type, markup) {
+  toggleMixer(false);
   audio.outside(false);
   engine?.pause(true);
   hint('');
@@ -458,7 +501,7 @@ function help() {
       'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. Нажми M или открой «Места». В разделе «Природа» выбери маршрут, в разделе «Здания» можно встать у любого входа. Нажми E или кнопку с названием здания, чтобы открыть работу.',
     ],
     ['Прыгнуть', 'Нажми пробел или кнопку со стрелкой вверх рядом с масштабом. Чтобы разбежаться, удерживай Shift во время ходьбы.'],
-    ['Звуки прогулки', 'Нажми на динамик, чтобы выключить или включить звуки. Игра запомнит твой выбор.'],
+    ['Звук', 'Нажми на динамик. Передвигай ползунки «Музыка» и «Эффекты» по отдельности. Кнопка «Выключить всё» сохраняет выбранную громкость для следующего включения.'],
     ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
     [
       'Собрать портфолио',
@@ -669,6 +712,7 @@ function switchPlanet(key, animate) {
   engine?.arrive(session.position, guest ? key : null, animate);
 }
 function route(allowFlight = true) {
+  toggleMixer(false);
   if (transit) {
     clearTimeout(transit);
     transit = 0;

@@ -7,9 +7,22 @@ const file = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, 
 
 function observe() {
   const start = AudioBufferSourceNode.prototype.start;
+  const connect = AudioNode.prototype.connect, output = new WeakMap();
+  AudioNode.prototype.connect = function (node, ...ports) {
+    output.set(this, node);
+    return connect.call(this, node, ...ports);
+  };
   window.clips = [];
+  window.tracks = 0;
   AudioBufferSourceNode.prototype.start = function (...args) {
-    window.clips.push(args[1]);
+    if (this.loop && this.buffer.duration > 50) {
+      window.tracks++;
+      window.musicBus = output.get(this);
+    } else {
+      window.clips.push(args[1]);
+      window.fxBus = output.get(output.get(this));
+    }
+    window.mixValues = () => [musicBus.gain.value, fxBus.gain.value, output.get(musicBus).gain.value];
     return start.apply(this, args);
   };
 }
@@ -36,10 +49,10 @@ function observe() {
     const wait = n => p.waitForTimeout(n);
     const key = p.keyboard;
     const labels = () => p.locator('.marker').evaluateAll(nodes => nodes.map(n => n.style.translate));
-    async function drag(button) {
+    async function drag(button, dx = 80) {
       await p.mouse.move(571, 322);
       await p.mouse.down({ button });
-      await p.mouse.move(741, 361, {steps: 9});
+      await p.mouse.move(571 + dx, 322, {steps: 9});
       await p.mouse.up({ button });
       await wait(140);
     }
@@ -48,12 +61,15 @@ function observe() {
     await drag('left');
     assert.deepEqual(await labels(), initial);
     await drag('right');
-    assert.notDeepEqual(await labels(), initial);
+    const rotated = await labels();
+    assert.ok(parseFloat(rotated[0]) < parseFloat(initial[0]), 'Mouse drag right should move the globe left');
+    await drag('right', -80);
+    assert.deepEqual(await labels(), initial);
     assert.equal(await p.locator('dialog[open]').count(), 0);
     assert.equal(await p.locator('#view').evaluate(c =>
       c.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, button:2}))), false);
     await p.locator('#walk').click();
-    await p.waitForFunction(() => window.clips.length >= 2);
+    await p.waitForFunction(() => window.fxBus && window.musicBus);
     await wait(240);
     await key.down('Space');
     await wait(145);
@@ -79,15 +95,48 @@ function observe() {
     assert(!air.some(step));
     assert(clips.some(x => step(x) && x >= cues.step5[0]));
     assert.equal(await count(p, 'land'), 2);
+    const mix = async () => {
+      await wait(240);
+      return p.evaluate(() => mixValues());
+    };
+    const slider = name => p.locator('#' + name + 'Volume');
     await p.locator('#sound').click();
+    const [music, effects] = await mix();
+    assert.ok(music > 0 && effects > 0);
+    await slider('music').fill('0');
+    const [noMusic, stillEffects] = await mix();
+    assert.ok(noMusic < 0.001 && Math.abs(stillEffects - effects) < 0.001);
+    await slider('music').fill('62');
+    await slider('effects').fill('0');
+    const [moreMusic, noEffects] = await mix();
+    assert.ok(moreMusic > music && noEffects < 0.001);
+    await slider('effects').fill('43');
+    await slider('effects').focus();
+    await key.press('ArrowRight');
+    assert.equal(await slider('effects').inputValue(), '44');
+    await p.locator('#mixMute').click();
+    const [quietMusic, quietEffects] = await mix();
+    assert.ok(quietMusic < 0.001 && quietEffects < 0.001);
+    await key.press('Escape');
+    assert(await p.locator('#mixer').isHidden());
+    assert(await p.locator('body.walking').count());
     await key.press('Space');
     await wait(800);
     assert.equal(await count(p, 'leap'), 2);
     await p.reload();
-    assert.equal(await p.locator('#sound').getAttribute('aria-pressed'), 'false');
     await p.locator('#sound').click();
-    await p.waitForFunction(() => window.clips.length >= 2);
-    console.log('Mouse buttons, jump lock, muted reload, bridge sounds and silent flight OK');
+    assert.equal(await slider('music').inputValue(), '0');
+    assert.equal(await slider('effects').inputValue(), '0');
+    await p.locator('#mixMute').click();
+    await p.waitForFunction(() => window.fxBus && window.musicBus);
+    assert.equal(await slider('music').inputValue(), '62');
+    assert.equal(await slider('effects').inputValue(), '44');
+    await p.locator('#help').click();
+    assert.ok((await mix())[2] < 0.005);
+    await key.press('Escape');
+    assert.ok((await mix())[2] > 0.99);
+    assert.equal(await p.evaluate(() => window.tracks), 1);
+    console.log('Inverted mouse yaw, jumps, independent audio buses, saved mix and dialog fade OK');
     await p.close();
 
     const m = await launch(true);
@@ -109,6 +158,13 @@ function observe() {
         });
         assert.ok(clear, `${id} collision at ${width} × ${height}`);
       }
+      await m.locator('#sound').tap();
+      const box = await m.locator('#mixer').boundingBox();
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
+      await m.locator('#musicVolume').tap({position:{x:44, y:18}});
+      assert.ok(Number(await m.locator('#musicVolume').inputValue()) < 25);
+      assert.equal(await m.locator('#effectsVolume').inputValue(), '80');
+      await m.locator('#mixClose').tap();
     }
     await m.locator('#jump').tap();
     await m.waitForTimeout(930);

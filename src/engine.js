@@ -386,7 +386,7 @@ export function init(canvas, labels, events) {
     c.y = e.clientY;
     if (cursor && Math.hypot(c.x - cursor.x, c.y - cursor.y) > 5) cursor = null;
     if (l > 0) zoomBy(distance() / l);
-    else if (!cursor && c.rotate) spin(dx, dy);
+    else if (!cursor && c.rotate) spin(e.pointerType === 'mouse' ? -dx : dx, dy);
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!contacts.delete(e.pointerId)) return;

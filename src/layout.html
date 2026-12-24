@@ -23,7 +23,19 @@
  </nav>
  <nav id="toolbar" aria-label="Панель управления">
  <button id="all" aria-label="Все работы" class="primary" data-icon="grid">Все работы</button>
- <button id="sound" class="glass round" title="Выключить звуки" aria-label="Звуки игры" aria-pressed="true" data-icon="volume"></button>
+ <button id="sound" class="glass round" title="Громкость музыки и эффектов" aria-label="Настройки звука" aria-expanded="false" aria-controls="mixer" data-icon="volume"></button>
+ <section id="mixer" class="glass" hidden aria-labelledby="mixTitle">
+  <div class="mixHead"><strong id="mixTitle">Звук</strong><button id="mixClose" data-icon="close" aria-label="Закрыть настройки звука"></button></div>
+  <div class="channel">
+   <label for="musicVolume" data-icon="music">Музыка</label><output for="musicVolume"></output>
+   <input id="musicVolume" type="range" min="0" max="100" step="1">
+  </div>
+  <div class="channel fx">
+   <label for="effectsVolume" data-icon="effects">Эффекты</label><output for="effectsVolume"></output>
+   <input id="effectsVolume" type="range" min="0" max="100" step="1">
+  </div>
+  <button id="mixMute"></button>
+ </section>
  <button id="night" class="glass round" title="Включить ночь" aria-label="Включить ночь" data-icon="moon"></button>
  <button id="help" class="glass round" title="Управление" aria-label="Управление" data-icon="help"></button>
  </nav>

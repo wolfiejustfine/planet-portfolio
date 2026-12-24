@@ -1,4 +1,6 @@
 const paths = {
+  music: '<path d="M9 17V6l12-3v11M9 10l12-3"/><g fill="currentColor"><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></g>',
+  effects: '<path d="M3 10v4m4-9v14m5-17v20m5-15v10m4-8v6" stroke-width="2.8"/>',
   volume: '<path d="M3 9h4l5-4v14l-5-4H3zM15 8.5a5 5 0 0 1 0 7M18 5a10 10 0 0 1 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
   jump: '<path d="M12 17V4m-6 6 6-6 6 6M5 20h14" stroke-width="2.7"/>',

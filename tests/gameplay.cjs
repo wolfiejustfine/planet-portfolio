@@ -99,7 +99,8 @@ function shift(a, b, x, y, width, height) {
     await tick(45);
     const photo = async () => PNG.sync.read(await page.screenshot({clip: {x: 0, y: 0, width: 1918, height: 390}}));
     let before = await photo();
-    for (const sign of [1, -1]) {
+    // Drag left first to revisit the same cloud bank with inverted mouse yaw.
+    for (const sign of [-1, 1]) {
       await page.mouse.move(750, 430);
       await page.mouse.down({ button: 'right' });
       for (let j = 1; j <= 20; j++) {
@@ -112,7 +113,7 @@ function shift(a, b, x, y, width, height) {
       const far = shift(before, after, 1398, 230, 188, 140);
       const near = shift(before, after, 790, 239, 319, 128);
       console.log('Cloud shift · far, near', far, near);
-      assert.ok(Math.abs(far) <= 15 && near * sign > Math.abs(far) && Math.abs(near) < 32);
+      assert.ok(Math.abs(far) <= 15 && -near * sign > Math.abs(far) && Math.abs(near) < 32);
       before = after;
     }
     await start(0, true);

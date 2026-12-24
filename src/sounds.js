@@ -1,23 +1,34 @@
 import sample from './garden.flac';
+import theme from './meadow.mp3';
 import cues from './garden.json';
 import { bank, chart, deck } from './terrain.js';
 
-// All cues are recordings from one embedded, lossless audio sprite. No network
-// requests or new audio elements on a change of scene or a trip to another planet.
+const defaults = { music: 35, effects: 80 };
+const settings = 'planet.volume.v1';
+const valid = v => [v?.music, v?.effects].every(n => Number.isInteger(n) && n >= 0 && n <= 100);
+
+// One context, two independent buses. These are listener preferences, so they
+// stay local to the device and never travel with a student's exported profile.
 export function sounds() {
-  const key = 'planet.effects.muted';
-  let muted = false, ctx, buffer, master, garden, stream, outside = true;
-  let failed = false, nextBird = 3, nextDog = 18, lastStep = -1;
-  try { muted = localStorage.getItem(key) === '1'; } catch {}
+  let levels = { ...defaults }, restore = { ...defaults };
+  try {
+    const saved = JSON.parse(localStorage.getItem(settings));
+    if (valid(saved?.levels)) levels = saved.levels;
+    else if (localStorage.getItem('planet.effects.muted') === '1') levels = { music: 0, effects: 0 };
+    if (valid(saved?.restore) && (saved.restore.music || saved.restore.effects)) restore = saved.restore;
+  } catch {}
+  const muted = () => !levels.music && !levels.effects;
+  let ctx, buffer, master, music, effects, garden, stream, outside = true;
+  let failed = false, themeRequested = false, nextBird = 3, nextDog = 18, lastStep = -1;
 
   function play(name, level, rate = 1, loop = false) {
-    if (!buffer || (!loop && (muted || document.hidden || !outside))) return;
+    if (!buffer || (!loop && (!levels.effects || document.hidden || !outside))) return;
     const [start, length] = cues[name];
     const voice = ctx.createBufferSource(), gain = ctx.createGain();
     voice.buffer = buffer;
     gain.gain.value = level;
     voice.playbackRate.value = rate;
-    voice.connect(gain).connect(master);
+    voice.connect(gain).connect(effects);
     if (loop) {
       voice.loopStart = start;
       voice.loopEnd = start + length;
@@ -30,25 +41,51 @@ export function sounds() {
     return gain.gain;
   }
   function wake() {
-    if (muted || failed || document.hidden || !window.AudioContext) return;
+    if (muted() || failed || document.hidden || !window.AudioContext) return;
     if (!ctx) {
       try {
         ctx = new AudioContext();
         master = ctx.createGain();
+        effects = ctx.createGain();
+        music = ctx.createGain();
+        effects.gain.value = music.gain.value = master.gain.value = 0;
+        effects.connect(master);
+        music.connect(master);
         master.connect(ctx.destination);
+        mix();
         ctx.decodeAudioData(sample.buffer.slice(0)).then(decoded => {
           buffer = decoded;
           garden = play('grove', 0, 1, true);
           stream = play('water', 0, 1, true);
           mix();
-        }).catch(() => { failed = true; });
+        }).catch(err => console.warn('Не удалось загрузить эффекты', err));
       } catch { failed = true; }
+    }
+    if (ctx && levels.music && !themeRequested) {
+      themeRequested = true;
+      ctx.decodeAudioData(theme.buffer.slice(0)).then(decoded => {
+        const track = ctx.createBufferSource();
+        track.buffer = decoded;
+        track.loop = true;
+        track.connect(music);
+        track.start();
+      }).catch(err => console.warn('Не удалось загрузить музыку', err));
     }
     if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
   }
   function mix() {
     if (!master) return;
-    master.gain.setTargetAtTime(muted || !outside || document.hidden ? 0 : 1, ctx.currentTime, 0.023);
+    const now = ctx.currentTime;
+    effects.gain.setTargetAtTime(levels.effects / 100, now, 0.018);
+    // Keep headroom for coincident footfalls and interface sounds.
+    music.gain.setTargetAtTime(0.8 * levels.music / 100, now, 0.025);
+    master.gain.setTargetAtTime(!outside || document.hidden ? 0 : 1, now, 0.035);
+  }
+  function apply() {
+    try { localStorage.setItem(settings, JSON.stringify({ levels, restore })); } catch {}
+    wake();
+    mix();
+    nextMix = 0;
   }
   // Browsers require a real user gesture, including on an exported file.
   for (const type of ['pointerdown', 'pointerup', 'keydown'])
@@ -57,11 +94,11 @@ export function sounds() {
     mix();
     if (!ctx) return;
     if (document.hidden) ctx.suspend().catch(() => {});
-    else if (!muted) wake();
+    else wake();
   });
   let nextMix = 0;
   function environment(n, walk, dark) {
-    if (!buffer || muted || !outside || ctx.currentTime < nextMix) return;
+    if (!buffer || !levels.effects || !outside || ctx.currentTime < nextMix) return;
     const now = ctx.currentTime;
     nextMix = now + 0.10;
     const distance = Math.max(0, bank(...chart(n)));
@@ -78,13 +115,23 @@ export function sounds() {
     }
   }
   return {
-    get muted() { return muted; },
+    get muted() { return muted(); },
+    volume: channel => levels[channel],
+    setVolume(channel, value) {
+      if (channel !== 'music' && channel !== 'effects') return;
+      const next = { ...levels, [channel]: value };
+      if (!valid(next)) return;
+      levels = next;
+      apply();
+    },
     toggle() {
-      muted = !muted;
-      try { localStorage.setItem(key, muted ? '1' : '0'); } catch {}
-      if (!muted) wake();
-      mix();
-      if (!muted) play('bubble', 0.14);
+      if (muted()) levels = { ...restore };
+      else {
+        restore = { ...levels };
+        levels = { music: 0, effects: 0 };
+      }
+      apply();
+      if (levels.effects) play('bubble', 0.14);
     },
     outside(value) {
       outside = value;
