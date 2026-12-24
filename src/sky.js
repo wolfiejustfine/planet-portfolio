@@ -1,6 +1,8 @@
 import * as T from 'three';
-import { group, bake, ball, box, cyl, hoop, PI, random as rnd } from './shapes.js';
-export function makeSky() {
+import { group, bake, ball, cyl, hoop } from './shapes.js';
+import { dice, paint } from './paint.js';
+import { cloudBelt } from './clouds.js';
+export function makeSky(onLoad) {
   const world = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
   camera.position.z = 30;
@@ -8,41 +10,27 @@ export function makeSky() {
   sun.position.set(-5, 9, 6);
   const env = new T.HemisphereLight('#fffaff', '#c0dafa', 2.18);
   world.add(sun, env);
-  const puffs = [];
-  for (let [x, y, size] of [
-    [-0.038, 0.2, 0.128],
-    [0.16, 0.311, 0.049],
-    [0.98, 0.325, 0.141],
-    [0.865, 0.601, 0.073],
-    [0.053, 0.759, 0.093],
-    [0.19, 0.942, 0.134],
-    [-0.046, 0.933, 0.243],
-    [0.77, 1.02, 0.13],
-    [1.022, 0.912, 0.232],
-    [0.707, 0.101, 0.044],
-  ]) {
-    let p = group(world);
-    for (let i = 0; i < 8; i++) {
-      const a = i * 0.89,
-        dx = (i - 3.5) * 0.24,
-        rad = 0.326 + rnd() * 0.211;
-      ball(
-        p,
-        '#f8ffff',
-        dx,
-        Math.sin(a) * 0.09 - 0.1,
-        Math.cos(a) * 0.17,
-        rad,
-        0.31 + Math.cos(dx * 3) * 0.131,
-        rad,
-        13,
-      );
-    }
-    ball(p, '#ffffff', -0.241, 0.154, 0.07, 0.492, 0.54, 0.411, 16);
-    ball(p, '#ffffff', 0.23, 0.119, 0.122, 0.443, 0.39, 0.395, 18);
-    bake(p);
-    puffs.push({ p, x, y, size, phase: rnd() * 6 });
-  }
+  const clouds = cloudBelt(world, onLoad);
+  const disk = new T.Sprite(
+    new T.SpriteMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      map: paint(256, 256, (ctx) => {
+        const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+        g.addColorStop(0, '#fffae7');
+        g.addColorStop(0.313, '#fff7dd');
+        g.addColorStop(0.324, '#fffef8');
+        g.addColorStop(0.334, '#fff0f39e');
+        g.addColorStop(0.65, '#ffd9f053');
+        g.addColorStop(1, '#ffd5ef00');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+      }),
+    }),
+  );
+  disk.renderOrder = -4;
+  world.add(disk);
   const sat = group(world);
   ball(sat, '#ff9b72', 0, 0, 0, 0.68, 0.68, 0.68, 36);
   for (const [a, w, c] of [
@@ -89,6 +77,8 @@ export function makeSky() {
   ring.computeLineDistances();
   ring.rotation.z = 0.335;
   world.add(ring);
+  // Preserve the star layout regardless of changes to the cloud mesh.
+  const rnd = dice(1152811868);
   const field = document.querySelector('#specks');
   for (let i = 0; i < 165; i++) {
     let el = document.createElement('i');
@@ -105,7 +95,7 @@ export function makeSky() {
       (rnd() * 0.45 + 0.45);
     field.append(el);
   }
-  function frame(r, w, h, t, dark) {
+  function frame(r, w, h, t, dark, view, rotation, walk) {
     const k = w / h;
     camera.left = -k;
     camera.right = k;
@@ -115,20 +105,21 @@ export function makeSky() {
     sun.intensity = dark ? 0.64 : 2.45;
     env.color.set(dark ? '#6c70c9' : '#fffaff');
     sun.color.set(dark ? '#8597ff' : '#fff8e4');
-    puffs.forEach(({ p, x, y, size, phase }) => {
-      p.position.set(
-        k * (x * 2 - 1) + Math.sin(t * 0.09 + phase) * 0.034,
-        1 - y * 2 + Math.cos(t * 0.145 + phase) * 0.019,
-        -7,
-      );
-      p.scale.setScalar(size * Math.max(aspect, 0.61) * 1.57);
-    });
+    clouds(view, rotation, t, walk, dark);
+    disk.material.opacity = walk;
+    disk.material.color.set(dark ? '#c3d6ff' : '#fff4d8');
+    disk.visible = walk > 0.005;
+    disk.position.set(-k * 0.535, 0.64, -15);
+    disk.scale.setScalar(0.68 * Math.max(0.6, aspect));
+    for (const obj of [probe, sat, moon, ring]) obj.visible = walk < 0.995;
+    ring.material.opacity = 0.61 * (1 - walk);
+    aspect *= 1 - walk;
     const tall = k < 0.9;
     sat.position.set(k * (tall ? 0.58 : 0.643), (tall ? 0.603 : 0.506) + 0.018 * Math.cos(t * 0.32), 0);
     sat.scale.setScalar(0.115 * aspect);
     moon.position.set(-k * 0.761, (tall ? -0.599 : -0.395) + 0.022 * Math.sin(t * 0.34), 0);
     moon.scale.setScalar(0.121 * aspect);
-    ring.scale.setScalar(1.597 * aspect);
+    ring.scale.setScalar(1.597 * Math.min(k, 1));
     ring.position.y = 0.019;
     probe.position.set(
       -k * 0.672 + 0.043 * Math.sin(t * 0.23),

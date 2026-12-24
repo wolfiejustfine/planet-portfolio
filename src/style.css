@@ -89,6 +89,12 @@ button:disabled {
   opacity: 0;
   transition: opacity 0.6s;
 }
+body.walking:not([data-planet='aurora']):not([data-planet='amber']) .sky {
+  background: linear-gradient(#499bf0, #92c6f7 53%, #d7efff);
+}
+body.walking:not(.dark) #specks {
+  opacity: 0.065;
+}
 body.dark .night {
   opacity: 1;
 }

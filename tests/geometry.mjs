@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { bake, box, group, mesh, special } from '../src/shapes.js';
+import { traveller } from '../src/traveller.js';
 import { spatialView } from '../src/visibility.js';
 
 // Expansion of the compressed templates must preserve all original seam attributes.
@@ -89,4 +90,17 @@ for (let i = 0; i < 14; i++) {
   assert.equal(sphere.drawRange.count, Infinity);
   assert.deepEqual(sphere.index.array.slice().sort(), full.geometry.index.array.slice().sort());
 }
-console.log('Indexed geometry, visible surface, picking and shadow range OK');
+// Verify the actual baked shoes throughout the stride, including starts and stops.
+const player = group();
+const hero = traveller(player);
+const bounds = new T.Box3();
+for (const weight of [0, 0.35, 0.7, 1]) {
+  for (let step = 0; step < 48; step++) {
+    const phase = (step * Math.PI) / 24;
+    hero.pose(phase / 13, phase, weight, phase * 0.5);
+    bounds.setFromObject(player, true);
+    assert(bounds.min.y > -0.01 && bounds.min.y < 0.012, 'Walking contact with the surface');
+    assert(bounds.max.y > 1.56 && bounds.max.y < 1.76, 'Avatar height');
+  }
+}
+console.log('Indexed geometry, visible surface, picking, shadow range and walking contact OK');

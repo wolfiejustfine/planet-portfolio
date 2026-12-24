@@ -31,7 +31,8 @@ export const ground = (parent, n, look = front, alt = 0) => {
   a.quaternion.copy(basis(n, z));
   return a;
 };
-let seed = 41762;
+// State at the start of the original landscape. Sky and terrain now have independent seeds.
+let seed = 284664608;
 export const random = () => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
   return seed / 4294967296;

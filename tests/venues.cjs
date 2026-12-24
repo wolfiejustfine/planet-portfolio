@@ -50,18 +50,16 @@ const assert = require('node:assert/strict');
       assert((await page.locator('#enter').innerText()).startsWith(label), label);
       await press('e');
       await check(id);
-      if (i > 0) {
-        // Exercise the real raycaster at the roof ornament, sign and doorway.
-        for (const [x, y] of [
-          [782, 226],
-          [781, 344],
-          [783, 460],
-        ]) {
-          await page.mouse.move(x, y);
-          await page.locator('.marker.hot').waitFor({ state: 'attached' });
-          await page.locator('#view').click({ position: { x, y } });
-          await check(id);
-        }
+      // The camera is centred on the path. Exercise roof, sign and door at all six venues.
+      for (const [x, y] of [
+        [683, 278],
+        [683, 338],
+        [683, 406],
+      ]) {
+        await page.mouse.move(x, y);
+        await page.locator('.marker.hot').waitFor({ state: 'attached' });
+        await page.locator('#view').click({ position: { x, y } });
+        await check(id);
       }
       console.log(label, 'OK');
     }
