@@ -1,9 +1,11 @@
 import { makeShip, spaceport } from './rocket.js';
 import { cockpit } from './cockpit.js';
+import { wildMesh } from './wildmesh.js';
+import { landscapeSky } from './globes.js';
 import { flightSpace } from './orbit.js';
 import { steerFlight } from './spaceflight.js';
 import { sparks } from './plots.js';
-import { at, height as elevation, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
+import { at, height as elevation, floor as townFloor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
 import { softMap } from './paint.js';
 import { signName } from './cottage.js';
@@ -60,6 +62,7 @@ export function init(canvas, labels, events) {
   fill.position.set(1, -8, 3);
   scene.add(hemi, light, rim, fill);
   let need = true;
+  const settlement = group(world);
   const sky = makeSky(() => {
       need = true;
     }),
@@ -76,8 +79,36 @@ export function init(canvas, labels, events) {
       waterSurface,
       season,
       foliage,
-    } = makeWorld(world);
-  const nav = navigation(obstacles);
+    } = makeWorld(settlement, world);
+  const cityNav = navigation(obstacles);
+  let nav = cityNav,
+    wild,
+    weather;
+  const floor = (n) => (wild ? wild.region.sample(n) : townFloor(n));
+  function landscape(id, palette = 0) {
+    if ((wild?.region.id || null) === id && (!wild || wild.region.palette === palette)) return;
+    if (wild) {
+      wild.root.removeFromParent();
+      weather.dispose();
+      wild.dispose();
+      wild = null;
+      weather = null;
+    }
+    settlement.visible = !id;
+    if (id) {
+      wild = wildMesh(id, palette, true);
+      weather = landscapeSky(wild.root, id);
+      world.add(wild.root);
+      nav = navigation(wild.region.obstacles, wild.region);
+      setNear(-1);
+    } else nav = cityNav;
+    labels.forEach((label) => {
+      label.hidden = !!id;
+      label.classList.remove('hot');
+    });
+    auto = aim = null;
+    need = true;
+  }
   // A single, non-pickable rim follows the active door, even at night.
   const threshold = new T.Mesh(
     new T.PlaneGeometry(1.68, 1.96),
@@ -126,13 +157,23 @@ export function init(canvas, labels, events) {
     pulse.add(dot);
   }
   pulse.visible = false;
-  const ready = (i) => !!lots[i]?.level;
-  function apply(profile, levels, theme, canvas, travellerProfile = profile) {
-    if (develop(levels, profile)) nav.refresh();
+  const ready = (i) => !wild && !!lots[i]?.level;
+  function apply(profile, levels, theme, canvas, travellerProfile = profile, empty = null) {
+    const settling = wild && !empty && !inspection;
+    landscape(empty, empty === 'home' ? profile.palette : 0);
+    if ((!wild || empty === 'home') && develop(levels, profile)) cityNav.refresh();
+    // A lake, plot or building may now occupy the previous wilderness position.
+    if (settling && !nav.free(front.clone().applyQuaternion(actor.clone().invert()))) {
+      actor.identity();
+      if (follow) view.identity();
+      heading = PI;
+      jump.reset();
+      flight = null;
+    }
     hero.dress(travellerProfile);
     cabin.dress(travellerProfile.shirt);
     previewCanvas = canvas;
-    if (nature !== theme) {
+    if (!wild && nature !== theme) {
       nature = theme;
       foliage(theme);
     }
@@ -207,6 +248,7 @@ export function init(canvas, labels, events) {
   const cabin = cockpit();
   let cruise = null,
     space = null,
+    entryView = null,
     course = null;
   function pilotMode(value) {
     if (value) document.body.dataset.pilot = value;
@@ -287,9 +329,9 @@ export function init(canvas, labels, events) {
     effects.night(val);
     hemi.color.set(val ? '#acbcff' : '#fff8df');
     hemi.groundColor.set(val ? '#8a6ac0' : '#bbdeff');
-    hemi.intensity = val ? 1 : 1.59;
+    hemi.intensity = val ? (wild ? 1.38 : 1) : 1.59;
     light.intensity = val ? 1.18 : 2.38;
-    light.color.set(val ? '#809cff' : '#fff4d7');
+    light.color.set(val ? (wild?.region.id === 'magma' ? '#ff8b67' : '#809cff') : '#fff4d7');
     rim.color.set(val ? '#9c8bff' : '#cff0ff');
     rim.intensity = val ? 2.54 : 1.46;
     glow.emissiveIntensity = val ? 3 : 0.35;
@@ -341,6 +383,21 @@ export function init(canvas, labels, events) {
     events.mode(walk);
   }
   function visit(i) {
+    if (wild) {
+      const site = wild.region.vistas[i];
+      if (!site) return;
+      posing = false;
+      homeView = null;
+      follow = true;
+      focus = -1;
+      heading = PI;
+      setNear(-1);
+      pitch = site.pitch;
+      zoom = 1.19;
+      moveCamera(look(site.n, site.target), 0.9, true);
+      events.mode(true);
+      return;
+    }
     const site = outlooks[i];
     if (!site) return;
     const origin = site.n || at(site.x, site.y);
@@ -383,6 +440,7 @@ export function init(canvas, labels, events) {
     events.mode(true);
   }
   function focusSite(i) {
+    if (wild) return;
     if (!homeView) homeView = bookmark();
     focus = i;
     zoom = 1;
@@ -441,9 +499,12 @@ export function init(canvas, labels, events) {
   function screen(x, y) {
     ray.setFromCamera(ndc.set((2 * x) / w - 1, 1 - (2 * y) / h), camera);
     if (atStar && ray.intersectObject(dock.beacon, true).length) return 'launch';
-    const terrainHit = ray.intersectObjects([terrain, waterSurface, pickDeck], false)[0];
+    const terrainHit = ray.intersectObjects(
+      wild ? [wild.earth, wild.sea] : [terrain, waterSurface, pickDeck],
+      false,
+    )[0];
     const hit = terrainHit?.point;
-    const meshes = ray.intersectObjects(sites, true);
+    const meshes = wild ? [] : ray.intersectObjects(sites, true);
     if (meshes.length && (!hit || meshes[0].distance < ray.ray.origin.distanceTo(hit) + 0.15)) {
       let node = meshes[0].object;
       while (node && node.userData.site === undefined) node = node.parent;
@@ -597,6 +658,10 @@ export function init(canvas, labels, events) {
       audio.step(normal, stride.weight, stride.run);
     }
     view.copy(actor);
+    if (wild) {
+      setNear(-1);
+      return;
+    }
     let id = -1,
       best = 100;
     for (let o of places) {
@@ -907,7 +972,7 @@ export function init(canvas, labels, events) {
     composition = Number(posing);
     view.copy(saved?.view || quat());
     actor.copy(saved?.actor || quat());
-    near = saved?.near ?? -1;
+    near = wild ? -1 : (saved?.near ?? -1);
     events.mode(follow);
     events.proximity(near);
     labels.forEach((label) => label.classList.remove('hot'));
@@ -1081,7 +1146,7 @@ export function init(canvas, labels, events) {
       if (course) {
         const { pilot, reached } = steerFlight(course, dt);
         space.draw(r, w, h, course);
-        if (reached) space.capture(r, w, h);
+        if (reached) entryView = space.capture(r, w, h, course.target);
         if (!course.external) cabin.draw(r, w, h, tm, pilot);
         if (reached) course.arrive();
       } else if (cruise) {
@@ -1127,8 +1192,14 @@ export function init(canvas, labels, events) {
       scene.fog.near = camera.position.distanceTo(tempCam) + 4.5;
       scene.fog.far = scene.fog.near + 17;
     } else pose(dt, tm);
-    effects.tick(tm, modeMix > 0.2, still.matches);
-    season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
+    if (wild) {
+      const t = still.matches ? 0 : tm;
+      wild.tick(t);
+      weather.tick(t);
+    } else {
+      effects.tick(tm, modeMix > 0.2, still.matches);
+      season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
+    }
     if (
       need ||
       sequence ||
@@ -1152,7 +1223,18 @@ export function init(canvas, labels, events) {
     need = false;
     if (previewCanvas) portrait(previewCanvas);
     r.clear();
-    sky(r, w, h, still.matches ? 0 : tm, night, camera, world.quaternion, sequence ? 1 : modeMix, dock.orbit);
+    sky(
+      r,
+      w,
+      h,
+      still.matches ? 0 : tm,
+      night,
+      camera,
+      world.quaternion,
+      sequence ? 1 : modeMix,
+      dock.orbit,
+      wild?.region.id,
+    );
     r.clearDepth();
     r.render(scene, camera);
     if (sequence) {
@@ -1170,7 +1252,7 @@ export function init(canvas, labels, events) {
       labels.forEach((l, i) => l.classList.toggle('hot', hit === i));
       aim = null;
     }
-    if (refreshLabels) {
+    if (refreshLabels && !wild) {
       updatelabels();
       lastView.copy(view);
       lastCamera.copy(camera.matrixWorldInverse);
@@ -1188,7 +1270,8 @@ export function init(canvas, labels, events) {
     showLaunch(false);
     paused = true;
     outline.visible = threshold.visible = false;
-    dock.start(out, camera, label, approach);
+    dock.start(out, camera, label, approach, approach && wild ? entryView : null);
+    entryView = null;
     if (approach) pilotMode('landing');
     sequence = { start: stamp(), done, out, approach };
     return () => {
@@ -1198,7 +1281,7 @@ export function init(canvas, labels, events) {
       arrive(saved, false);
     };
   }
-  apply(events.profile, events.levels, events.theme);
+  apply(events.profile, events.levels, events.theme, null, events.profile, events.empty);
   frame();
   return {
     apply,

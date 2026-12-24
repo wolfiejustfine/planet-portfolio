@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { emptyHome } from './wilderness.js';
 import { levelsFor } from './evolution.js';
 import { createFlight, system, lookAround, steerTo } from './spaceflight.js';
 
@@ -246,7 +247,9 @@ export function helm({ owner, palettes, destinations }) {
             : [d.land, d.sea];
       profiles[id] = {
         title: local ? owner.planet || 'Моя планета' : d.title,
-        name: local ? 'Домой' : d.name,
+        name: local ? 'Домой' : 'Уровень 0',
+        wild: !local || emptyHome(owner),
+        palette: local ? d.palette : 0,
         land,
         sea,
         levels: levelsFor(d, null, !local),

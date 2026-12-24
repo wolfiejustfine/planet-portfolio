@@ -95,7 +95,7 @@ export function makeSky(onLoad) {
       (rnd() * 0.45 + 0.45);
     field.append(el);
   }
-  function frame(r, w, h, t, dark, view, rotation, walk, orbit = 0) {
+  function frame(r, w, h, t, dark, view, rotation, walk, orbit = 0, wild = '') {
     const k = w / h;
     camera.left = -k;
     camera.right = k;
@@ -112,6 +112,10 @@ export function makeSky(onLoad) {
     disk.position.set(-k * 0.535, 0.64, -15);
     disk.scale.setScalar(0.68 * Math.max(0.6, aspect));
     for (const obj of [probe, sat, moon, ring]) obj.visible = walk < 0.995;
+    if (wild) {
+      probe.visible = ring.visible = sat.visible = false;
+      moon.visible = moon.visible && ['aurora', 'fantasy', 'ocean'].includes(wild);
+    }
     ring.material.opacity = 0.61 * (1 - walk);
     aspect *= 1 - walk;
     const tall = k < 0.9;

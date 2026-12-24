@@ -2,9 +2,10 @@ import { nextAction, goals, prizes, built, complete, loadCourse, portable, valid
 import { levelsFor, describe, mastery, catalogue } from './evolution.js';
 import { record } from './course.js';
 import { mapFor } from './maps.js';
-import { createAtlas } from './atlas.js';
+import { createAtlas, natureMaps } from './atlas.js';
 import { helm } from './helm.js';
 import { destinations, guestProject } from './guests.js';
+import { emptyHome, biomes } from './wilderness.js';
 import { outlooks } from './terrain.js';
 import { init } from './engine.js';
 import { sounds } from './sounds.js';
@@ -33,7 +34,8 @@ let data = owner,
   tour = null;
 const displayed = () => levelsFor(data, tour?.levels, guest);
 
-const amount = () => (guest ? 6 : built(owner));
+const natural = () => (tour ? null : guest ? current : emptyHome(owner) ? 'home' : null);
+const amount = () => (natural() ? 0 : built(owner));
 const accessible = (i) => !tour && !!displayed()[i];
 const currentTask = (i) => !guest && owner.done === i;
 const themeOf = (d) => {
@@ -89,7 +91,16 @@ const labels = sites.map(([name, ic, color], i) => {
 let mapRequest = 0;
 function preview(d, canvas) {
   if (canvas || $('#personal')) engine?.signName(d.name || 'Твой дом');
-  engine?.apply(d, displayed(), themeOf(d), canvas, guest ? owner : d);
+  const wild = natural();
+  $('#byline').textContent = wild
+    ? 'Уровень 0'
+    : data.name
+      ? data.name + ' · ' + data.grade + ' класс'
+      : 'Создать профиль';
+  document.body.classList.toggle('wild', !!wild);
+  if (wild) document.body.dataset.landscape = wild;
+  else delete document.body.dataset.landscape;
+  engine?.apply(d, displayed(), themeOf(d), canvas, guest ? owner : d, wild);
   const [, land, sea] = palettes[d.palette];
   engine?.recolor(guest?.land || land, guest?.sea || sea);
   document.body.style.setProperty('--shift', [0, -41, 153, 76][d.palette] + 'deg');
@@ -97,7 +108,7 @@ function preview(d, canvas) {
     const levels = displayed(),
       request = ++mapRequest;
     $('#mapImage').setAttribute('aria-busy', 'true');
-    mapFor(d, levels, tour?.night ?? d.night).then((src) => {
+    (wild ? Promise.resolve(natureMaps[wild]) : mapFor(d, levels, tour?.night ?? d.night)).then((src) => {
       if (request !== mapRequest) return;
       $('#mapImage').setAttribute('aria-busy', 'false');
       $('#mapImage').style.backgroundImage = 'url("' + src + '")';
@@ -140,13 +151,13 @@ function profile() {
   engine?.signName(name());
   document.fonts.ready.then(() => engine?.signName(name()));
   if ($('#personal')) $('#modalName').textContent = data.planet || 'Моя планета';
-  $('#profile b').textContent = guest ? 'В гостях · ' + guest.title : data.planet || 'Моя планета';
-  $('#byline').textContent = data.name ? data.name + ' · ' + data.grade + ' класс' : 'Создать профиль';
+  $('#profile b').textContent = guest ? guest.title : data.planet || 'Моя планета';
   preview(data);
 }
 function progress() {
   if (tour) return;
   const done = guest ? seen.size : data.done;
+  $('#progress').hidden = !!guest;
   $('#progress').classList.toggle('finished', !guest && done === 6);
   $('.trail').innerHTML = sites
     .map((_, i) => '<i class="' + ((guest ? seen.has(i) : i < done) ? 'visited' : '') + '"></i>')
@@ -157,7 +168,12 @@ function progress() {
   $('#goal').textContent = guest ? 'Все работы' : goals[done];
   $('#progress').title = guest ? 'Все работы' : nextAction(data);
   $('#progress').setAttribute('aria-label', $('#seen').textContent + '. ' + $('#progress').title);
-  $('#view').setAttribute('aria-label', 'Планета 3D · Построено ' + amount() + ' из 6');
+  $('#view').setAttribute(
+    'aria-label',
+    natural()
+      ? biomes[natural()].kind + ' · Уровень 0 · Без построек'
+      : 'Планета 3D · Построено ' + amount() + ' из 6',
+  );
   labels.forEach((b, i) => {
     b.classList.toggle('done', guest ? seen.has(i) : i < done);
     b.classList.toggle('future', !accessible(i));
@@ -208,7 +224,7 @@ function walk(v, reset = false) {
   hint(
     v && !reset
       ? small()
-        ? 'Джойстик или касание дорожки'
+        ? 'Джойстик или касание земли'
         : 'WASD — идти · Пробел — прыгнуть · ПКМ — повернуть камеру'
       : '',
   );
@@ -229,6 +245,7 @@ try {
     insets,
     prizeHeight: () => modal.offsetHeight + innerHeight * 0.05,
     theme: themeOf(data),
+    empty: natural(),
   });
 } catch (err) {
   console.warn('Режим карты', err.message);
@@ -264,7 +281,33 @@ $('#cover').hidden = true;
 profile();
 progress();
 night(data.night);
-$('#profile').onclick = () => openSite(0);
+$('#profile').onclick = () => (guest ? describeLand() : openSite(0));
+function describeLand() {
+  const place = biomes[current];
+  show(
+    'guide',
+    '<header><h2 id="modalName">' +
+      guest.title +
+      '</h2>' +
+      cross +
+      '</header><h3>' +
+      place.kind +
+      ' · Уровень 0</h3><p>' +
+      place.story +
+      '</p><p>Здесь пока нет поселений. ' +
+      (engine ? 'Вернись к звезде с помощью прицела или клавиши R. ' : '') +
+      'Чтобы улететь, нажми «Вселенная».</p>' +
+      (engine
+        ? '<button class="primary" id="exploreLand">' + icon('compass') + 'Исследовать планету</button>'
+        : ''),
+  );
+  if (engine) $('#exploreLand').onclick = chooseSpot;
+  modal.insertAdjacentHTML(
+    'beforeend',
+    '<button class="textAction" id="samples">Архив учебных примеров</button>',
+  );
+  $('#samples').onclick = gallery;
+}
 $('#sights').onclick = chooseSpot;
 let showBuildings = false;
 function chooseSpot() {
@@ -282,9 +325,16 @@ function chooseSpot() {
       '<div class="catalogList"></div>',
   );
   const switchers = $$('.directions button');
+  const wild = natural();
+  if (wild) $('.directions').hidden = true;
   function destinations(buildings) {
+    buildings = !!buildings && !wild;
     showBuildings = buildings;
-    const rows = buildings ? sites : outlooks.map((o, i) => [o.name, icons[i], colors[i]]);
+    const rows = wild
+      ? biomes[wild].places.map((name, i) => [name, ['globe', 'tree', 'star'][i], colors[i]])
+      : buildings
+        ? sites
+        : outlooks.map((o, i) => [o.name, icons[i], colors[i]]);
     switchers.forEach((b, i) => b.setAttribute('aria-pressed', Number(buildings) === i));
     $('.sights .catalogList').innerHTML = rows
       .map(
@@ -391,7 +441,7 @@ $('#hud').addEventListener(
   },
   true,
 );
-$('#all').onclick = gallery;
+$('#all').onclick = () => (guest ? describeLand() : gallery());
 $('#help').onclick = help;
 $('#enter').onclick = () => {
   if (engine?.near >= 0) openSite(engine.near);
@@ -495,7 +545,11 @@ addEventListener('keydown', (e) => {
   const code = e.code,
     idx = Number(e.key) - 1;
   if (sites[idx]) {
-    if (!e.repeat) openSite(idx);
+    if (!e.repeat) {
+      if (guest) {
+        if (idx < 3) engine?.visit(idx);
+      } else openSite(idx);
+    }
     return;
   }
   if (!engine) {
@@ -609,7 +663,9 @@ function gallery() {
   leave();
   show(
     'catalog',
-    '<header><h2 id="modalName">Все работы</h2>' +
+    '<header><h2 id="modalName">' +
+      (guest ? 'Архив примеров' : 'Все работы') +
+      '</h2>' +
       cross +
       '</header><div class="catalogList">' +
       sites
@@ -679,16 +735,33 @@ function help() {
   tips.push([
     'Путешествовать',
     (engine && !reduced.matches
-      ? 'На звезде в центре площади нажми E или «Путешествовать». Из любой точки нажми «Вселенная» или U. Управляй ракетой стрелками или веди пальцем по стеклу. W и S меняют тягу, пробел ускоряет. V меняет камеру. Нажми на планету или выбери её в списке «Планеты». Вблизи можно облететь планету или сесть. Клавиша H в полёте задаёт курс домой. '
-      : 'Открой «Вселенную» или нажми U. Выбери планету и нажми «В гости». ') +
-      'Чтобы продолжить с прежнего места, нажми «Домой» или H. В гостях доступны работы для знакомства.',
+      ? 'На светящейся звезде нажми E или «Путешествовать». Из любой точки нажми «Вселенная» или U. Управляй ракетой стрелками или веди пальцем по стеклу. W и S меняют тягу, пробел ускоряет. V меняет камеру. Нажми на планету или выбери её в списке «Планеты». Вблизи можно облететь планету или сесть. Клавиша H в полёте задаёт курс домой. '
+      : 'Открой «Вселенную» или нажми U. Выбери планету и нажми «Высадиться». ') +
+      'Чтобы продолжить с прежнего места, нажми «Домой» или H.',
   ]);
-  if (guest)
-    tips[1][1] = 'Нажми на здание, его название или цифру от 1 до 6. Звезда отмечает главную работу автора.';
+  if (natural()) {
+    tips[1] = [
+      'Уровень 0',
+      guest
+        ? biomes[current].story
+        : 'На планете пока нет поселений. Нажми на профиль, чтобы начать курс. Просмотр зданий не меняет ландшафт после выхода.',
+    ];
+    tips[2] = [
+      'Исследовать планету',
+      'Гуляй стрелками, WASD или джойстиком. Нажми на свободную землю, чтобы пойти туда. В меню «Места» можно переместиться к природным ориентирам.' +
+        (guest
+          ? ' Клавиши 1, 2 и 3 ведут к этим местам. Архив учебных примеров открывается клавишей T.'
+          : ''),
+    ];
+    tips[5] = [
+      'Вернуться к звезде',
+      'Нажми на прицел или R. Вызови ракету на звезде или нажми U в любой точке.',
+    ];
+  }
   if (!engine) {
     tips[0] = [
       'Карта 2D',
-      'В этом браузере нет WebGL 2. Выбирай работы на карте или в меню. Для прогулки понадобится браузер с поддержкой WebGL 2.',
+      'В этом браузере нет WebGL 2. Открой меню работ или выбери планету во «Вселенной». Для прогулки понадобится браузер с поддержкой WebGL 2.',
     ];
     tips.splice(2, 4);
   }
@@ -936,7 +1009,7 @@ function home() {
 }
 function openAtlas() {
   if (tour || modal.open || transit || $('#atlas').open) return;
-  if (!engine || reduced.matches) mapFor(owner);
+  if ((!engine || reduced.matches) && !emptyHome(owner)) mapFor(owner);
   navigate('universe', true, current, 'launch');
 }
 $('#goHome').onclick = home;
@@ -970,11 +1043,10 @@ function switchPlanet(key, animate) {
   document.body.dataset.planet = key;
 
   $('#goHome').hidden = !guest;
+  $('#all').hidden = !!guest;
+  $('#all').setAttribute('aria-label', 'Все работы');
   $('#growthActions').hidden = !!guest;
-  $('#profile').setAttribute(
-    'aria-label',
-    guest ? 'В гостях у ' + guest.name + '. Открыть профиль' : 'Открыть профиль автора',
-  );
+  $('#profile').setAttribute('aria-label', guest ? guest.title + ' · О планете' : 'Открыть профиль автора');
   labels.forEach((b, i) => b.setAttribute('aria-label', sites[i][0] + ' · ' + titleOf(i)));
   profile();
   progress();
@@ -1192,7 +1264,12 @@ function exitInspection(back = true) {
   preview(owner);
   night(owner.night, false);
   engine?.inspect(0, 'exit');
-  $('#view').setAttribute('aria-label', 'Планета 3D · Построено ' + amount() + ' из 6');
+  $('#view').setAttribute(
+    'aria-label',
+    natural()
+      ? biomes[natural()].kind + ' · Уровень 0 · Без построек'
+      : 'Планета 3D · Построено ' + amount() + ' из 6',
+  );
   $('#inspect').focus({ preventScroll: true });
   if (back && history.state?.inspection) history.back();
 }
@@ -1334,6 +1411,7 @@ function projects(i, entry, notice = '') {
     progress();
     const n = displayed()[i];
     if (n === current) {
+      preview(owner);
       projects(
         i,
         null,

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { PI, tau, v, group, box, cyl, ball, star, hoop, bake, rod, north, front, special } from './shapes.js';
 import { dice } from './paint.js';
+import { wildMesh } from './wildmesh.js';
 import { model } from './buildings.js';
 import { paintHouse } from './identity.js';
 
@@ -351,7 +352,9 @@ export function makeGlobe(w, halo) {
   // Offset the meridian so the star and the skyline are both visible.
   body.rotation.order = 'YXZ';
   body.rotation.x = 0.12;
-  const lights = terrain(w, terrainGroup, rand);
+  const wild = w.wild ? wildMesh(w.id, w.palette) : null;
+  if (wild) body.add(wild.root);
+  const lights = wild ? [] : terrain(w, terrainGroup, rand);
   const lamps = new T.SpriteMaterial({
     map: halo,
     color: '#ffb342',
@@ -427,7 +430,12 @@ export function makeGlobe(w, halo) {
   const inv = new T.Quaternion().copy(root.quaternion).invert();
   return {
     root,
+    body,
     dispose() {
+      if (wild) {
+        wild.root.removeFromParent();
+        wild.dispose();
+      }
       root.traverse((obj) => {
         if (obj.isMesh) obj.geometry.dispose();
       });
@@ -436,6 +444,7 @@ export function makeGlobe(w, halo) {
       for (const obj of root.children) if (obj.material?.isShaderMaterial) obj.material.dispose();
     },
     animate(t, lens) {
+      wild?.tick(t);
       body.rotation.y = 0.048 * Math.sin(t * 0.27) + 0.015 * t - 0.1;
       if (band.children.length) band.children[0].rotation.z = t * 0.127;
       weather.rotation.y = 0.029 * t;
@@ -451,6 +460,53 @@ export function makeGlobe(w, halo) {
         .normalize()
         .applyQuaternion(inv)
         .multiplyScalar(2.6);
+    },
+  };
+}
+
+// From the ground the orbital band can be seen edge-on over the horizon.
+export function landscapeSky(parent, id) {
+  const sky = group(parent);
+  const wave = id === 'aurora' ? aurora(sky) : null;
+  if (id === 'amber' || id === 'neon') {
+    const gold = id === 'amber',
+      rand = dice(42);
+    sky.rotation.order = 'ZXY';
+    sky.rotation.z = gold ? 0.29 : -0.6;
+    sky.rotation.x = gold ? 1.26 : 1.04;
+    const ring = group(sky);
+    for (let i = 0; i < 164; i++) {
+      const a = (i / 164) * tau,
+        r = 14.75 + rand() * 1.25,
+        b = 0.053 + rand() ** 3 * 0.25;
+      ball(
+        ring,
+        gold ? gem : i % 4 ? '#ec6aff' : city,
+        r * Math.cos(a),
+        r * Math.sin(a),
+        rand() - 0.5,
+        b,
+        b * 0.89,
+        b * 0.92,
+        7,
+      );
+    }
+    hoop(ring, gold ? '#ffcd54' : city, 0, 0, 0, 14.54, 0.035, 112);
+    hoop(ring, gold ? glass : '#fc79e7', 0, 0, 0, 15.78, 0.023, 112);
+    bake(ring);
+    for (const obj of ring.children) obj.castShadow = false;
+  }
+  return {
+    tick(t) {
+      wave?.(t);
+      if (!wave && sky.children.length) sky.children[0].rotation.z = t * 0.069;
+    },
+    dispose() {
+      sky.removeFromParent();
+      sky.traverse((o) => {
+        o.geometry?.dispose();
+        if (o.material?.isShaderMaterial) o.material.dispose();
+      });
     },
   };
 }

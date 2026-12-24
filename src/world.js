@@ -145,7 +145,7 @@ function floatShade(world) {
   }
   return { under, submit };
 }
-export function makeWorld(world) {
+export function makeWorld(world, orientation = world) {
   const terrain = land(world);
   const fixed = group(world),
     garden = group(world),
@@ -387,7 +387,7 @@ export function makeWorld(world) {
     return changed;
   }
   const localMeshes = [...garden.children, ...trees.children, ...fixed.children, ...world.children];
-  const selectVisible = spatialView(world, localMeshes, terrain, water.water);
+  const selectVisible = spatialView(orientation, localMeshes, terrain, water.water);
   // Reuse the same geometry. Only copy colour attributes on the first visit,
   // then restore the exact original float values and release the backups at home.
   const greens = new Map();

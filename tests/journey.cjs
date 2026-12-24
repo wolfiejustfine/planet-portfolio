@@ -83,7 +83,7 @@ function flatMap() {
     assert.equal(await p.locator('.marker.done').count(), n);
     assert.equal(
       await el('#seen').textContent(),
-      'Задания ' + n + '/6 · Здания ' + Math.min(6, n + 1) + '/6',
+      'Задания ' + n + '/6 · Здания ' + (n ? Math.min(6, n + 1) : 0) + '/6',
     );
     assert.equal(d.decor, (1 << Math.min(n, 5)) - 1);
     console.log('Готово', n, 'из 6');
@@ -228,7 +228,8 @@ function flatMap() {
       await click('#depart');
       await exists('#goHome');
       assert.equal(await p.locator('.future').count(), 0);
-      await press('6');
+      await press('t');
+      await click('[data-site="5"]');
       for (let j = 0; j < 3; j++) await click('#nextSlide');
       assert.equal(await p.locator('#finishShow,#attach').count(), 0);
       await close();
@@ -370,7 +371,8 @@ function flatMap() {
     assert.equal(await p.locator('.future').count(), 0);
     await press('1');
     await click('.slots a');
-    await exists('.nextGoal');
+    await exists('body.wild');
+    assert.equal(await p.locator('.marker:visible').count(),0);
     await stage(0);
     await press('1');
     await click('#cancel');
@@ -387,7 +389,9 @@ function flatMap() {
       return value;
     };
     const old = await layer();
-    await click('.area:nth-last-child(1)');
+    assert.equal(await p.locator('.area:visible').count(),0);
+    await click('#all');
+    await click('[data-site="5"]');
     await exists('.locked');
     await close();
     await click('#progress');

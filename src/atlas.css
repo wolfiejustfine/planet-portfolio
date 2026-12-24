@@ -1688,3 +1688,50 @@ body[data-planet='fantasy'] .sky {
     transform: none;
   }
 }
+
+/* The level-zero map shows the same empty globe as the cockpit. */
+body.wild #labels,
+body.wild #flat .area,
+body.wild .directions[hidden],
+body.wild #all[hidden],
+body.wild #progress[hidden],
+body.wild #growthActions[hidden] {
+  display: none !important;
+}
+body.wild #mapImage {
+  inset: 0;
+  mask-image: none;
+  filter: none;
+  background-size: contain;
+}
+body.wild.dark #mapImage {
+  filter: brightness(0.72) saturate(0.95);
+}
+body.walking.wild[data-landscape='ocean'] .sky {
+  background:
+    radial-gradient(ellipse at 28% 100%, #fff8cc, transparent 58%),
+    linear-gradient(155deg, #2475db, #45ddee 65%, #84ffde);
+}
+body.walking.wild[data-landscape='fantasy'] .sky {
+  background:
+    radial-gradient(ellipse at 80% 75%, #ffe4a8, transparent 56%),
+    linear-gradient(135deg, #7954da, #ffabec 68%, #ffcbaa);
+}
+body.wild[data-landscape='magma'] .sky {
+  background:
+    radial-gradient(ellipse at 46% 92%, #fff0ab, transparent 54%),
+    linear-gradient(#6f326b, #ef6247 68%, #ffb947);
+}
+body.wild[data-landscape='neon'] .sky {
+  background:
+    radial-gradient(ellipse at 74% 77%, #76fdff, transparent 68%),
+    linear-gradient(135deg, #4933ac, #cf7dfb 75%, #48d9ff);
+}
+body.wild[data-landscape='ocean'] .night {
+  background:
+    radial-gradient(ellipse at 66% 80%, #199fab, transparent 60%), linear-gradient(#071045, #1953ab);
+}
+body.wild[data-landscape='fantasy'] .night {
+  background:
+    radial-gradient(ellipse at 36% 80%, #f475be, transparent 60%), linear-gradient(#29105d, #7245cc);
+}

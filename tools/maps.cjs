@@ -24,7 +24,8 @@ const file = pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href;
             version: 3,
             done: 0,
             projects: Array.from({ length: 6 }, (_, i) =>
-              Array.from({ length: level }, (_, j) => ({
+              // The base layer of a settlement needs its first house, even with no other sites.
+              Array.from({ length: level || Number(i === 0) }, (_, j) => ({
                 id: i + '-' + j,
                 title: 'Работа ' + j,
                 skill: 'Пример',

@@ -77,11 +77,18 @@ const ids = ['aurora', 'amber', 'magma', 'fantasy', 'neon', 'ocean', 'home'];
       assert.equal(await page.locator('body').getAttribute('data-planet'), id);
       assert.equal(await button('#goHome').isVisible(), id !== 'home');
       assert(await button('#launch').isVisible());
+      assert.equal(await button('body').getAttribute('data-landscape'), id);
+      assert.equal(await button('.marker:visible').count(), 0);
+      assert.match(await button('#byline').textContent(), /Уровень 0/);
       if (id !== 'home') {
         assert((await button('#profile').textContent()).includes(names[index]));
         await push('#profile');
         await tick(3);
-        assert(await button('#featured').isVisible());
+        assert(await button('#exploreLand').isVisible());
+        assert.match(await button('#modal').textContent(), /пока нет поселений/);
+        await push('#exploreLand');
+        assert.equal(await button('[data-spot]:visible').count(), 3);
+        assert.equal(await button('.directions:visible,[data-building]:visible').count(), 0);
         await page.keyboard.press('Escape');
         await tick(5);
       }

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { PI, tau, v, group } from './shapes.js';
 import { dice, paint } from './paint.js';
+import { descent } from './descent.js';
 import { makeGlobe } from './globes.js';
 import nebula from './nebula.png';
 
@@ -298,7 +299,7 @@ export function flightSpace(makeShip) {
   const follow = chase(scene, makeShip, halo);
   function prepare(choices) {
     for (const w of choices) {
-      const fingerprint = JSON.stringify([w.levels, w.land, w.roof]);
+      const fingerprint = JSON.stringify([w.wild, w.palette, w.levels, w.land, w.roof]);
       let item = worlds.get(w.id);
       if (!item || item.fingerprint !== fingerprint) {
         if (item) {
@@ -361,13 +362,19 @@ export function flightSpace(makeShip) {
     }),
   );
   transition.add(veil);
-  function capture(renderer, w, h) {
+  function capture(renderer, w, h, destination) {
     const scale = Math.min(1, 1280 / Math.max(w, h));
     buffer.setSize(Math.round(w * scale), Math.round(h * scale));
     renderer.setRenderTarget(buffer);
     renderer.clear();
     renderer.render(scene, lens);
     renderer.setRenderTarget(null);
+    if (!destination?.wild) return null;
+    // Keep the actual incoming bearing, including spin and the angle from an orbit.
+    const planet = worlds.get(destination.id).body;
+    const pos = planet.worldToLocal(lens.position.clone());
+    const rotation = planet.getWorldQuaternion(new T.Quaternion()).invert().multiply(lens.quaternion);
+    return descent(pos, rotation, lens.fov);
   }
   function blend(renderer, time) {
     if (time >= 0.31) return;

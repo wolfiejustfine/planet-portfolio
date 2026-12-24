@@ -1,7 +1,9 @@
 import { R, forbidden, floor } from './terrain.js';
 import { dir, front, north } from './shapes.js';
 
-export function navigation(obstacles) {
+export function navigation(obstacles, surface) {
+  const blocked = surface?.blocked ?? forbidden;
+  const groundHeight = surface?.sample ?? floor;
   const clearance = (o) => o.size + (o.tree ? 0.21 : o.rock ? 0.246 : 0.18);
   const solids = obstacles.map((o) => ({ n: o.n }));
   function refresh() {
@@ -13,7 +15,7 @@ export function navigation(obstacles) {
   }
   refresh();
   function free(n) {
-    if (forbidden(n)) return false;
+    if (blocked(n)) return false;
     for (const o of solids) if (n.distanceToSquared(o.n) < o.limit) return false;
     return true;
   }
@@ -21,14 +23,14 @@ export function navigation(obstacles) {
     if (!free(b)) return false;
     const run = a.distanceTo(b) * R;
     // The ground can descend sharply under a deck. Compare walkable heights.
-    const rise = Math.abs(floor(a) - floor(b));
+    const rise = Math.abs(groundHeight(a) - groundHeight(b));
     return rise < 0.013 + run * 1.45;
   }
   function step(n, delta, meters) {
     const tryMove = (d, scale = 1) =>
       n
         .clone()
-        .addScaledVector(d, (scale * meters) / (R + floor(n)))
+        .addScaledVector(d, (scale * meters) / (R + groundHeight(n)))
         .normalize();
     const next = tryMove(delta);
     if (canStep(n, next)) return next;

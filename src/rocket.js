@@ -315,7 +315,7 @@ export function spaceport(world, player, hero, shadow, audio) {
     beacon.rotation.z = -0.26;
     base.material.color.setRGB(0.38 + 0.22 * Math.cos(t * 3), 0.98, 1);
   }
-  function start(out, camera, label, approach) {
+  function start(out, camera, label, approach, descent) {
     inbound = approach;
     if (inbound) stars.style.setProperty('--orbit', 1);
     takeoff = out;
@@ -323,6 +323,7 @@ export function spaceport(world, player, hero, shadow, audio) {
     lastTime = -1;
     caption = '';
     initial = {
+      descent,
       camera: camera.position.clone(),
       fov: camera.fov,
       angle: camera.quaternion.clone(),
@@ -461,6 +462,10 @@ export function spaceport(world, player, hero, shadow, audio) {
       // The planet drops beneath the canopy as we point towards the stars.
       if (out) camera.rotateX(1.09 * smooth(progress, 0.74, 1));
       camera.fov = 61 + 8 * bend + 17 * (1 - smooth(w / h, 0.48, 1.3));
+      if (initial.descent) {
+        initial.descent(camera, target, progress, pad, port);
+        camera.rotateZ(0.055 * bank);
+      }
       camera.setViewOffset(w, h, 0, h * 0.081, w, h);
       camera.updateMatrixWorld();
       focus.copy(target);

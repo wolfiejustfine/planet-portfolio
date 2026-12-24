@@ -4,7 +4,7 @@ const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const url = pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href;
+const url = pathToFileURL(path.resolve(process.argv[3] || path.join(__dirname, '../dist/index.html'))).href;
 const config = {
   viewport: { width: 390, height: 844 },
   isMobile: true,
@@ -123,12 +123,14 @@ function observe() {
       await p.locator('#modal').waitFor({ state: 'hidden' });
     };
     const pick = async (i) => {
-      await tap('#all');
+      await tap('#profile');
+      await tap('#samples');
       await tap('[data-site="' + i + '"]');
       await p.locator('#modal.sheet').waitFor();
     };
     const get = async () => {
-      await wait(480);
+      // Measure the settled scene after the sky's 600ms day/night transition.
+      await wait(760);
       await cdp.send('HeapProfiler.collectGarbage');
       const metrics = (await cdp.send('Performance.getMetrics')).metrics;
       const stats = await p.evaluate(() => ({
@@ -171,6 +173,8 @@ function observe() {
     await p.goForward();
     await ready('aurora');
     await p.keyboard.press('2');
+    await p.locator('body.walking').waitFor();
+    await pick(1);
     await p.locator('.starboard').waitFor();
     assert.equal(hash(), '#visit/aurora/arcade');
     await p.goBack();
@@ -223,7 +227,8 @@ function observe() {
         await close();
       }
       await tap('#sights');
-      await tap('[data-spot="3"]');
+      assert.equal(await p.locator('[data-spot]').count(),3);
+      await tap('[data-spot="2"]');
       await wait(260);
       assert(await p.locator('body.walking').count());
       await home();
@@ -235,7 +240,7 @@ function observe() {
     log.baseline = await get();
     for (let n = 0; n < 10; n++) {
       await go(n % 2 ? 'aurora' : 'amber');
-      await p.keyboard.press(n % 2 ? '4' : '6');
+      await pick(n % 2 ? 3 : 5);
       await p.locator('#modal.sheet').waitFor();
       if (n % 2) await tap('#play');
       else await tap('#nextSlide');
