@@ -35,10 +35,10 @@ export function makeSky() {
         rad,
         0.31 + Math.cos(dx * 3) * 0.131,
         rad,
-        18,
+        13,
       );
     }
-    ball(p, '#ffffff', -0.241, 0.154, 0.07, 0.492, 0.54, 0.411, 22);
+    ball(p, '#ffffff', -0.241, 0.154, 0.07, 0.492, 0.54, 0.411, 16);
     ball(p, '#ffffff', 0.23, 0.119, 0.122, 0.443, 0.39, 0.395, 18);
     bake(p);
     puffs.push({ p, x, y, size, phase: rnd() * 6 });
@@ -71,6 +71,7 @@ export function makeSky() {
   for (let s of [-1, 1])
     ball(probe, '#fd6349', s * 0.318, -0.411, 0, 0.119, 0.289, 0.125).rotation.z = s * 0.351;
   probe.rotation.z = -0.66;
+  for (const body of [sat, moon, probe]) bake(body);
   const points = Array.from({ length: 200 }, (_, i) => {
     let a = (i / 199) * Math.PI * 2;
     return new T.Vector3(1.05 * Math.cos(a), 0.266 * Math.sin(a), -3);

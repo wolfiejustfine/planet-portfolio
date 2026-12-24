@@ -145,12 +145,12 @@ export function bake(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     let m = o.material;
-    let key = m.userData.custom ? m : shared;
+    let key = m.userData.batch || (m.userData.custom ? m : shared);
     if (!bins.has(key)) bins.set(key, []);
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    g.deleteAttribute('uv');
+    if (!key.map) g.deleteAttribute('uv');
     g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    if (key === shared && !g.attributes.color) {
+    if (key.vertexColors && !g.attributes.color) {
       let a = new Float32Array(g.attributes.position.count * 3);
       for (let i = 0; i < a.length; i += 3) m.color.toArray(a, i);
       g.setAttribute('color', new T.BufferAttribute(a, 3));

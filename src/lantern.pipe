@@ -1,0 +1,15 @@
+# Garden lantern. Metres, origin at the foot.
+lod = 0
+n = 16 if lod == 0 else (10 if lod == 1 else 6)
+paint = "#264563"
+gold = "#f4a339"
+foot = cone(.135,.112,.094,segs=n,z0=-.032) | mat(color=paint)
+base = cone(.084,.05,.16,segs=n,z0=.062) | mat(color=paint)
+ring = cyl(.064,.037,segs=n,z0=.222) | mat(color=gold)
+stem = cone(.041,.032,.408,segs=n,z0=.259) | mat(color=paint)
+collar = cone(.056,.118,.089,segs=n,z0=.667) | mat(color=paint)
+rim = cyl(.134,.035,segs=n,z0=.756) | mat(color=gold)
+glass = cone(.107,.147,.249,segs=6,z0=.791) | mat(color="#ffecb3")
+edge = cone(.153,.197,.036,segs=6,z0=1.04) | mat(color=paint)
+lid = cone(.197,.047,.124,segs=6,z0=1.076) | mat(color=paint)
+cap = cone(.049,.021,.077,segs=n,z0=1.2) | mat(color=gold)

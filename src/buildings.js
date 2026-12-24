@@ -1,4 +1,5 @@
-import { PI, tau, group, box, cyl, hoop, badge, ball, rod, star, solid, glow } from './shapes.js';
+import { home } from './cottage.js';
+import { PI, tau, bake, group, box, cyl, hoop, badge, ball, rod, star, solid, glow } from './shapes.js';
 const milk = '#fffae5',
   porcelain = '#f5fbff',
   sand = '#f8c56d',
@@ -60,54 +61,6 @@ function pennant(p, x, y, z, c) {
     0.032,
   );
   a.position.set(x, y + 0.9, z);
-}
-function home(p) {
-  base(p, '#ffddb1');
-  box(p, '#ffdb8d', 0, 0.91, 0, 2.52, 1.5, 1.78, 0.12);
-  box(p, wood, 0, 0.3, 0, 2.56, 0.25, 1.8, 0.045);
-  let wall = solid(
-    p,
-    '#ffdb8d',
-    [
-      [-1.24, 0],
-      [1.24, 0],
-      [0, 0.98],
-    ],
-    1.73,
-  );
-  wall.position.set(0, 1.56, -0.865);
-  box(p, berry, 0.8, 2.3, -0.48, 0.41, 0.88, 0.46, 0.05);
-  box(p, milk, 0.8, 2.77, -0.48, 0.52, 0.16, 0.57, 0.03);
-  for (const s of [-1, 1]) {
-    const roof = group(p, s * 0.73, 2.07, 0);
-    roof.rotation.z = -s * 0.616;
-    box(roof, berry, 0, 0, 0, 1.92, 0.17, 2.3, 0.07);
-    box(roof, milk, 0, -0.065, 0, 1.93, 0.11, 2.28, 0.05);
-    for (let i = 0; i < 5; i++) {
-      box(
-        roof,
-        i % 2 ? '#ff7750' : '#ff623f',
-        s * (i - 2) * 0.36,
-        0.1,
-        0,
-        0.48,
-        0.126,
-        2.36,
-        0.06,
-      ).rotation.z = 0.08 * s;
-    }
-    windowBox(p, s * 0.84, 1, 0.884, 0.45, 0.53);
-    box(p, wood, s * 1.17, 0.92, 0.89, 0.075, 1.18, 0.075);
-  }
-  box(p, '#ff824e', 0, 2.694, 0, 0.27, 0.198, 2.39, 0.082);
-  door(p, jade, 0, 0.91, 0.67, 1.15);
-  badge(p, milk, 0, 1.94, 0.901, 0.33, 0.13);
-  badge(p, ocean, 0, 1.94, 0.979, 0.25);
-  hoop(p, gold, 0, 1.94, 1.012, 0.253, 0.034);
-  box(p, milk, 0, 1.94, 1.016, 0.046, 0.49, 0.038);
-  box(p, milk, 0, 1.94, 1.016, 0.49, 0.046, 0.038);
-  box(p, red, 0, 1.52, 1, 0.97, 0.135, 0.48, 0.044);
-  pennant(p, -0.38, 2.51, -0.58, jade);
 }
 function arcade(p) {
   base(p, '#dfceff');
@@ -341,5 +294,11 @@ export function astronaut(p, color = '#2761ce') {
     ).rotation.z = -0.43;
   }
   ball(head, color, 0, 0.021, -0.228, 0.384, 0.296, 0.243);
+  for (const node of [head, ...arms, ...legs]) {
+    body.remove(node);
+    bake(node);
+  }
+  bake(body);
+  body.add(head, ...arms, ...legs);
   return { body, head, arms, legs };
 }

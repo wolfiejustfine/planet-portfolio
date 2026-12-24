@@ -83,6 +83,8 @@ const labels = sites.map(([name, ic, color], i) => {
   return l;
 });
 function profile() {
+  engine?.signName(data.name);
+  document.fonts.ready.then(() => engine?.signName(data.name));
   $('#byline').textContent = data.name + ' · ' + data.grade + ' класс';
 }
 function progress() {

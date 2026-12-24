@@ -1,5 +1,7 @@
+import { softMap } from './paint.js';
+import { signName } from './cottage.js';
 import * as T from 'three';
-import { PI, R, v, front, north, dir, group, basis, glow, clearGeometryCache } from './shapes.js';
+import { PI, R, v, front, dir, group, glow, clearGeometryCache } from './shapes.js';
 import { astronaut } from './buildings.js';
 import { places, turf, waterMat, makeWorld } from './world.js';
 import { makeSky } from './sky.js';
@@ -41,11 +43,25 @@ export function init(canvas, labels, events) {
   sh.normalBias = 0.023;
   sh.bias = -0.00017;
   sh.radius = 2;
-  scene.add(hemi, light, rim);
+  const fill = new T.DirectionalLight('#ffecd8', 1.17);
+  fill.position.set(1, -8, 3);
+  scene.add(hemi, light, rim, fill);
   const sky = makeSky(),
-    { sites, obstacles, boat } = makeWorld(world);
+    { sites, obstacles, boat, effects } = makeWorld(world);
   const player = group(world);
   const hero = astronaut(player);
+  const footShadow = new T.Mesh(
+    new T.PlaneGeometry(1.25, 0.84),
+    new T.MeshBasicMaterial({
+      map: softMap(),
+      color: '#311d39',
+      transparent: true,
+      opacity: 0.61,
+      depthWrite: false,
+    }),
+  );
+  player.add(footShadow);
+  footShadow.rotation.x = -PI / 2;
   const bob = boat.quaternion.clone();
   const spot = new T.PointLight(0xffc465, 0, 6);
   spot.position.set(0, 1, 12.6);
@@ -81,8 +97,7 @@ export function init(canvas, labels, events) {
     contacts = new Map(),
     ray = new T.Raycaster(),
     ndc = new T.Vector2(),
-    tempCam = v(),
-    tempV = v();
+    tempCam = v();
   const stamp = () => performance.now() / 1000;
   function resize() {
     w = innerWidth;
@@ -99,18 +114,27 @@ export function init(canvas, labels, events) {
   resize();
   function setNight(val) {
     night = val;
+    effects.night(val);
     hemi.color.set(val ? '#acbcff' : '#fff8df');
     hemi.groundColor.set(val ? '#8a6ac0' : '#bbdeff');
-    hemi.intensity = val ? 1 : 1.85;
+    hemi.intensity = val ? 1 : 1.59;
     light.intensity = val ? 1.18 : 2.38;
     light.color.set(val ? '#809cff' : '#fff4d7');
     rim.color.set(val ? '#9c8bff' : '#cff0ff');
     rim.intensity = val ? 2.54 : 1.46;
     glow.emissiveIntensity = val ? 3 : 0.35;
-    spot.intensity = val ? 6 : 0;
+    fill.intensity = val ? 0.696 : 1.17;
+    fill.color.set(val ? '#90bfff' : '#ffe6c8');
+    spot.position.set(-1.18, -0.61, 12.58);
+    spot.intensity = val ? 3.59 : 0;
     need = true;
   }
+  let homeView = null,
+    movementRemainder = 0;
   function moveCamera(goal, dur = 0.74, go = false) {
+    aim = null;
+    labels.forEach((label) => label.classList.remove('hot'));
+    canvas.style.cursor = follow ? 'crosshair' : 'grab';
     flight = { start: stamp(), dur, from: view.clone(), to: goal.clone(), go, walkStart: actor.clone() };
     auto = null;
     cursor = null;
@@ -119,6 +143,7 @@ export function init(canvas, labels, events) {
     need = true;
   }
   function mode(walk, reset = false) {
+    homeView = null;
     follow = walk;
     focus = -1;
     zoom = 1;
@@ -132,6 +157,7 @@ export function init(canvas, labels, events) {
     events.mode(walk);
   }
   function focusSite(i) {
+    if (!homeView) homeView = { zoom, pitch, heading, near, view: view.clone(), actor: actor.clone() };
     focus = i;
     zoom = 1;
     const a = places[i];
@@ -141,13 +167,15 @@ export function init(canvas, labels, events) {
   }
   function leaveSite() {
     focus = -1;
-    zoom = 1;
-    moveCamera(follow ? actor : quat(), 0.61);
-    if (!follow) {
-      actor.identity();
-      heading = 0;
-      setNear(-1);
-    }
+    if (!homeView) return;
+    const saved = homeView;
+    zoom = saved.zoom;
+    pitch = saved.pitch;
+    heading = saved.heading;
+    setNear(saved.near);
+    moveCamera(saved.view, 0.67);
+    flight.returnTo = saved.actor;
+    // Keep this pose available if a gallery item is chosen during the return.
   }
   function setNear(n) {
     if (n !== near) {
@@ -171,22 +199,31 @@ export function init(canvas, labels, events) {
       .premultiply(quat().setFromAxisAngle(X, (dy * 0.005) / zoom));
     need = true;
   }
-  function project(n) {
-    return n.clone().applyQuaternion(view).project(camera);
-  }
   function screen(x, y) {
     ray.setFromCamera(ndc.set((2 * x) / w - 1, 1 - (2 * y) / h), camera);
     const hit = ray.ray.intersectSphere(new T.Sphere(v(), R), v());
     const meshes = ray.intersectObjects(sites, true);
-    if (meshes.length && (!hit || meshes[0].distance < ray.ray.origin.distanceTo(hit) + 0.15))
-      return sites.indexOf(meshes[0].object.parent);
+    if (meshes.length && (!hit || meshes[0].distance < ray.ray.origin.distanceTo(hit) + 0.15)) {
+      let node = meshes[0].object;
+      while (node && node.userData.site === undefined) node = node.parent;
+      if (node) return node.userData.site;
+    }
     return hit ? hit.normalize().applyQuaternion(view.clone().invert()) : null;
   }
   function distance() {
     const a = [...contacts.values()];
     return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
   }
+  // A touch also generates a click. Open the sheet on that click, so it cannot
+  // land on the newly displayed backdrop or trigger a control inside the sheet.
+  let picked = -1;
+  canvas.addEventListener('click', () => {
+    const site = picked;
+    picked = -1;
+    if (site >= 0 && !paused && focus < 0) events.open(site);
+  });
   canvas.addEventListener('pointerdown', (e) => {
+    picked = -1;
     if (e.button !== 0 || paused || focus !== -1) return;
     canvas.setPointerCapture(e.pointerId);
     contacts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -214,12 +251,13 @@ export function init(canvas, labels, events) {
     cursor = null;
     const hit = screen(e.clientX, e.clientY);
     if (typeof hit === 'number') {
-      events.open(hit);
+      picked = hit;
       return;
     }
     if (follow && hit) auto = hit;
   });
   canvas.addEventListener('pointercancel', (e) => {
+    picked = -1;
     cursor = null;
     contacts.delete(e.pointerId);
   });
@@ -282,27 +320,49 @@ export function init(canvas, labels, events) {
   function pose(dt, tm) {
     let lift = 0;
     if (flight) {
-      let u = clamp((tm - flight.start) / flight.dur, 0, 1),
+      let u = still.matches ? 1 : clamp((tm - flight.start) / flight.dur, 0, 1),
         t = ease(u);
       view.slerpQuaternions(flight.from, flight.to, t);
       if (flight.go) {
         actor.slerpQuaternions(flight.walkStart, flight.to, t);
         lift = Math.sin(PI * u) * 2.65;
       }
+      if (flight.returnTo) {
+        actor.slerpQuaternions(flight.walkStart, flight.returnTo, t);
+        lift = Math.sin(PI * u) * 1.32;
+        if (u === 1) homeView = null;
+      }
       if (u === 1) {
         if (flight.go && follow) setNear(focus);
         flight = null;
       }
-    } else if (follow && focus < 0 && !paused) movement(dt);
-    else moving = 0;
+    } else if (follow && focus < 0 && !paused) {
+      // Fixed input integration keeps the approach to a curb stable at low frame rates.
+      const step = 1 / 120;
+      movementRemainder += dt;
+      while (movementRemainder >= step) {
+        movement(step);
+        movementRemainder -= step;
+      }
+    } else moving = 0;
+    if (still.matches) tm = 0;
     world.quaternion.copy(view);
     const local = actor
         .clone()
         .invert()
-        .multiply(quat().setFromAxisAngle(Y, -0.112 * peek)),
+        .multiply(quat().setFromAxisAngle(Y, -0.151 * peek)),
       n = front.clone().applyQuaternion(local);
-    let elev = 0.044 + 0.078 * clamp((0.197 - n.distanceTo(front)) * 28, 0, 1);
+    // The disk is tangent to the sphere. Correct the ground altitude out to the last course.
+    const radius = n.distanceTo(front) * R;
+    const paving = 0.105 + 0.081 * clamp((1 - radius) * 3, 0, 1) - 0.056 * clamp((radius - 1) / 0.82, 0, 1);
+    const elev = mix(
+      paving + (radius * radius) / (2 * R),
+      0.055,
+      ease(clamp((radius - 1.778) / 0.246, 0, 1)),
+    );
     player.position.copy(n).multiplyScalar(R + elev + lift);
+    footShadow.position.y = 0.024 - lift;
+    footShadow.material.opacity = 0.62 / (1 + lift * 3);
     player.quaternion.copy(local).multiply(quat().setFromAxisAngle(X, PI / 2));
     player.scale.setScalar(mix(1.13, 1, modeMix));
     hero.body.rotation.y = heading - (PI - 0.41) * peek;
@@ -314,20 +374,18 @@ export function init(canvas, labels, events) {
     });
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
-    const damping = 1 - Math.exp(-7.3 * dt);
+    const damping = still.matches ? 1 : 1 - Math.exp(-7.3 * dt);
     sZoom = mix(sZoom, zoom, damping);
     modeMix = mix(modeMix, Number(follow || focus >= 0), damping);
     peek = mix(peek, Number(focus >= 0), damping);
 
     const k = modeMix,
-      dist =
-        (focus >= 0
-          ? mobile
-            ? Math.max(17.5, 6.96 / asp)
-            : Math.max(10.65, 7.99 / (asp - clamp(w * 0.405, 366, 456) / h))
-          : 12.4) / sZoom;
-    const angle = focus >= 0 ? 0.68 : pitch;
-    const fov = mix(32, focus >= 0 ? 41 : 46, k);
+      visitDistance = mobile
+        ? Math.max(17.5, 6.96 / asp)
+        : Math.max(10.65, 7.99 / (asp - clamp(w * 0.405, 366, 456) / h)),
+      dist = mix(12.4, visitDistance, peek) / sZoom;
+    const angle = mix(pitch, 0.68, peek);
+    const fov = mix(32, mix(46, 41, peek), k);
     camera.fov = fov;
     camera.up.copy(Y);
     let startDist =
@@ -336,7 +394,7 @@ export function init(canvas, labels, events) {
         Math.atan(Math.min(0.788, asp * (w < 630 ? 0.737 : 0.734)) * Math.tan((fov * PI) / 360) * sZoom),
       );
     camera.position.set(0, -Math.cos(angle) * dist * k, mix(startDist, R + Math.sin(angle) * dist, k));
-    camera.lookAt(tempCam.set(0, k * (focus >= 0 ? 1.81 : 1), k * (R + 0.37)));
+    camera.lookAt(tempCam.set(0, k * mix(1, 1.81, peek), k * (R + 0.37)));
     const x = mobile ? 0 : clamp(w * 0.405, 366, 456) / 2;
     camera.setViewOffset(
       w,
@@ -414,6 +472,7 @@ export function init(canvas, labels, events) {
       el.style.setProperty('--pin', Math.round(cxDelta) + 'px');
     }
   };
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
   let last = stamp(),
     lastFrame = 0;
   function frame() {
@@ -427,7 +486,7 @@ export function init(canvas, labels, events) {
       !contacts.size &&
       !keys.size &&
       !auto &&
-      !moving &&
+      moving < 0.001 &&
       !stick[0] &&
       !stick[1] &&
       Math.abs(zoom - sZoom) < 0.002 &&
@@ -438,6 +497,7 @@ export function init(canvas, labels, events) {
     last = tm;
     lastFrame = tm;
     pose(dt, tm);
+    effects.tick(tm, modeMix > 0.2, still.matches);
     if (
       need ||
       lastShadow.angleTo(view) > 0.001 ||
@@ -450,7 +510,7 @@ export function init(canvas, labels, events) {
     }
     need = false;
     r.clear();
-    sky(r, w, h, tm, night);
+    sky(r, w, h, still.matches ? 0 : tm, night);
     r.clearDepth();
     r.render(scene, camera);
     if (aim && !contacts.size) {
@@ -463,6 +523,7 @@ export function init(canvas, labels, events) {
   }
   frame();
   return {
+    signName,
     mode,
     focusSite,
     leaveSite,

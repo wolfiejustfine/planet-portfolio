@@ -1,3 +1,6 @@
+import { tree, meadowDetails } from './orchard.js';
+import { meadow, stone } from './paint.js';
+import { causeway, lighting, square, lamp, furniture } from './square.js';
 import * as T from 'three';
 import {
   PI,
@@ -19,10 +22,7 @@ import {
   ball,
   rod,
   cyl,
-  hoop,
-  star,
   special,
-  glow,
 } from './shapes.js';
 import { models } from './buildings.js';
 export const places = [
@@ -39,7 +39,7 @@ export const places = [
 });
 const spring = '#8bd858';
 export const turf = special(
-  new T.MeshStandardMaterial({ color: spring, vertexColors: true, roughness: 1 }),
+  new T.MeshStandardMaterial({ color: spring, map: meadow(), vertexColors: true, roughness: 1 }),
   false,
 );
 export const waterMat = special(
@@ -48,6 +48,7 @@ export const waterMat = special(
 );
 function surface(p, material, f, n, m, colors = false) {
   const coords = [],
+    uvs = [],
     faces = [],
     cols = [],
     ns = [];
@@ -57,6 +58,7 @@ function surface(p, material, f, n, m, colors = false) {
         r = R + h;
       coords.push(a.x * r, a.y * r, a.z * r);
       ns.push(a.x, a.y, a.z);
+      uvs.push(i / n, (j / m) * (m === 40 ? 6 : 1));
       if (colors) cols.push(clr, clr, clr);
       if (i < n && j < m) {
         let k = j * (n + 1) + i;
@@ -66,6 +68,7 @@ function surface(p, material, f, n, m, colors = false) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(coords, 3));
   g.setAttribute('normal', new T.Float32BufferAttribute(ns, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   if (colors) g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
   g.setIndex(faces);
   const o = mesh(p, g, material);
@@ -148,31 +151,6 @@ function pond(p, n, rx, ry, decor) {
     if (i % 2) ball(a, '#ffe7f9', 0, 0.063, 0, 0.072, 0.077, 0.079, 7);
   }
 }
-function tree(p, typ, scale) {
-  const trunk = '#9b5938';
-  p.scale.setScalar(scale);
-  cyl(p, trunk, 0, 0.439, 0, 0.083, 0.157, 0.948, 8);
-  if (typ === 0) {
-    for (let i = 0; i < 3; i++) {
-      const r = 0.64 - i * 0.096;
-      cyl(p, ['#16805d', '#20ac7c', '#6ed277'][i], 0, 0.95 + i * 0.395, 0, 0.034, r, 0.948, 9);
-      cyl(p, '#1c9260', 0, 0.459 + i * 0.395, 0, r, r * 0.79, 0.083, 9);
-    }
-  } else {
-    const c =
-      typ === 1
-        ? ['#45ae45', '#71ca43', '#a9e649']
-        : typ === 2
-          ? ['#0b9882', '#32c38f', '#7ace56']
-          : typ === 3
-            ? ['#f37762', '#ff9860', '#ffd26a']
-            : ['#ed79ae', '#ffa2cd', '#ffc5d4'];
-    ball(p, c[0], 0, 1.016, 0, 0.611, 0.661, 0.636, 9);
-    ball(p, c[1], -0.238, 1.278, 0.121, 0.537, 0.582, 0.547, 9);
-    ball(p, c[1], 0.332, 1.19, 0.053, 0.488, 0.52, 0.52, 9);
-    ball(p, c[2], 0.109, 1.517, -0.146, 0.57, 0.53, 0.578, 9);
-  }
-}
 function patch(p) {
   for (let i = 0; i < 5; i++) {
     let a = i * 0.47 - 0.94,
@@ -246,13 +224,15 @@ export function makeWorld(world) {
     paths = [],
     shadow = floatShade(world),
     obstacles = [],
-    sites = [];
+    sites = [],
+    lamps = [];
   for (let item of places) {
     const n = item.n;
     const s = ground(world, n);
     models[item.id](s);
     bake(s);
     sites.push(s);
+    s.userData.site = item.id;
     obstacles.push({ n, size: 1.885 });
     shadow.under(n, 2.63, 2.63, 0.042);
     const side = n.clone().cross(front).normalize();
@@ -261,52 +241,23 @@ export function makeWorld(world) {
         .addScaledVector(side, 0.026 * Math.sin(t * PI * 2) * (item.id % 2 === 0 ? 1 : -1))
         .normalize();
     paths.push(path);
-    ribbon(fixed, '#dfba73', path, 0.967, 0.018);
-    ribbon(fixed, '#ffe19a', path, 0.849, 0.032);
-    for (let i = 0; i < 6; i++) {
-      let j = (i + 1.6) / 10;
-      const a = ground(garden, path(j), n, 0.049);
-      box(
-        a,
-        i % 2 ? '#ffebc1' : '#fff1c9',
-        0,
-        0,
-        0,
-        0.55 + rnd() * 0.16,
-        0.033,
-        0.272 + rnd() * 0.116,
-        0.016,
-      ).rotation.y = (rnd() - 0.5) * 0.381;
-    }
+    ribbon(fixed, stone('#c18954'), path, 1.117, 0.018);
+    ribbon(fixed, stone('#ffda94'), path, 1.036, 0.032);
+    causeway(garden, path);
     for (let sign of [-1, 1]) {
       const at = item.door
-          .clone()
-          .addScaledVector(side, 0.065 * sign)
-          .normalize(),
-        d = ground(garden, at, n, 0.03);
-      cyl(d, '#645a65', 0, 0.263, 0, 0.041, 0.067, 0.57, 9);
-      cyl(d, '#465075', 0, 0.498, 0, 0.145, 0.081, 0.089, 10);
-      ball(d, glow, 0, 0.643, 0, 0.155, 0.171, 0.155, 10);
+        .clone()
+        .addScaledVector(side, 0.076 * sign)
+        .normalize();
+      const size = item.id === 0 ? 0.97 : 0.764;
+      lamp(ground(garden, at, n, 0.011), size);
+      lamps.push([at, size]);
+      shadow.under(at, 0.34);
+      obstacles.push({ n: at, size: 0.111 });
     }
   }
-  const plaza = ground(garden, front, front);
-  for (let [r, c, h] of [
-    [1.79, '#c7a375', 0],
-    [1.73, '#ffe4b2', 0.027],
-    [1.355, '#f3bf77', 0.05],
-    [1.23, '#ffe9b2', 0.071],
-    [0.89, '#efab52', 0.088],
-  ]) {
-    cyl(plaza, c, 0, h - 0.091, 0, r, r, 0.18, 60);
-  }
-  for (let i = 0; i < 16; i++) {
-    let a = (tau * i) / 16;
-    let w = group(plaza, Math.cos(a) * 1.524, 0.027, Math.sin(a) * 1.524);
-    w.rotation.y = -a;
-    box(w, '#d6a772', 0, 0, 0, 0.316, 0.012, 0.024);
-  }
-  let s = star(plaza, '#fff6b8', 0, 0.092, 0, 0.765);
-  s.rotation.x = -PI / 2;
+  square(garden);
+  furniture(garden, shadow, obstacles);
   let lake = unit(0.016, -0.674);
   pond(fixed, lake, 2.1, 1.498, garden);
   const dock = ground(garden, unit(-0.098, -0.576), lake, 0.109);
@@ -330,24 +281,52 @@ export function makeWorld(world) {
   pond(fixed, lake2, 3.1, 2.39, garden);
   const trailDots = paths.flatMap((path) => Array.from({ length: 15 }, (_, j) => path(j / 15)));
   const portraitSpots = places.map((o) =>
-    o.door.clone().multiplyScalar(Math.cos(0.112)).addScaledVector(dirToLeft(o), Math.sin(0.112)),
+    o.door.clone().multiplyScalar(Math.cos(0.151)).addScaledVector(dirToLeft(o), Math.sin(0.151)),
   );
   function dirToLeft(o) {
     return o.door.clone().cross(o.n).normalize();
   }
   const blocked = (n, w) =>
     portraitSpots.some((p) => n.distanceTo(p) * R < 0.685 + w) ||
-    n.distanceTo(front) * R < 1.78 + w ||
+    n.distanceTo(front) * R < 1.88 + w ||
     places.some((o) => o.n.distanceTo(n) * R < 1.8 + w) ||
     trailDots.some((t) => n.distanceTo(t) * R < 0.494 + w) ||
     ((n.x - lake.x) ** 2 / 0.057 + (n.y - lake.y) ** 2 / 0.026 < 1.24 && n.z > 0) ||
     n.distanceTo(lake2) < 0.33;
   function plant(n, scale, typ) {
-    if (blocked(n, 0.528 * scale) || obstacles.some((a) => n.distanceTo(a.n) * R < a.size + 0.676 * scale))
+    if (
+      (n.z > 0.912 && n.y > 0 && Math.abs(n.x) < 0.12) ||
+      blocked(n, 0.528 * scale) ||
+      obstacles.some((a) => n.distanceTo(a.n) * R < a.size + 0.676 * scale)
+    )
       return;
-    tree(ground(trees, n), typ, scale);
+    tree(ground(trees, n), typ, scale, n.z > 0.54);
     shadow.under(n, 0.974 * scale);
     obstacles.push({ n, size: 0.332 * scale, tree: true });
+  }
+  const home = places[0].n,
+    tangent = home.clone().cross(front).normalize(),
+    toward = dir(home, front);
+  for (const [x, z, height, species] of [
+    [2.78, 0.41, 1.173, 1],
+    [-2.839, 0.261, 1.24, 2],
+    [3.58, -0.881, 0.89, 2],
+    [-3.13, -1.23, 0.83, 1],
+    [2.491, 2.088, 0.71, 3],
+    [-2.83, 1.95, 0.744, 1],
+    [2.011, -2.36, 0.986, 0],
+    [-2.16, -2.29, 0.964, 0],
+    [0.245, -3.15, 0.88, 1],
+  ]) {
+    plant(
+      home
+        .clone()
+        .addScaledVector(tangent, x / R)
+        .addScaledVector(toward, z / R)
+        .normalize(),
+      height,
+      species,
+    );
   }
   for (let j = 0; j < 99; j++) {
     let u = ((j + rnd() * 0.85) / 99) * tau,
@@ -360,7 +339,7 @@ export function makeWorld(world) {
   }
   for (let j = 0; j < 300; j++) {
     const n = v(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
-    plant(n, (n.z > 0.54 ? 0.38 : 0.66) + rnd() * 0.41, [1, 0, 1, 2, 3, 0, 1, 2, 0, 4][j % 10]);
+    plant(n, (n.z > 0.54 ? 0.396 : 0.66) + rnd() * 0.41, [1, 0, 1, 2, 3, 0, 1, 2, 0, 4][j % 10]);
   }
   for (let j = 0; j < 1250; j++) {
     let n = v(rnd() - 0.5, rnd() - 0.5, rnd() - 0.378).normalize();
@@ -394,10 +373,11 @@ export function makeWorld(world) {
       }
     } else patch(d);
   }
+  meadowDetails(world, paths, blocked, shadow, places, garden);
   bake(fixed);
   fixed.children.forEach((o) => (o.castShadow = false));
   bake(trees);
   bake(garden);
   shadow.submit();
-  return { sites, obstacles, boat, trees };
+  return { sites, obstacles, boat, trees, effects: lighting(world, sites, lamps) };
 }
