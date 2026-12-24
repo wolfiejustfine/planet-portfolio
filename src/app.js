@@ -1,4 +1,6 @@
 import { nextAction, goals, prizes, built, complete, loadCourse, portable, validLink } from './course.js';
+import { levelsFor, describe, mastery, catalogue } from './evolution.js';
+import { record } from './course.js';
 import { mapFor } from './maps.js';
 import { createAtlas } from './atlas.js';
 import { destinations, guestProject } from './guests.js';
@@ -25,24 +27,28 @@ const sourceHTML = '<!doctype html>\n' + document.documentElement.outerHTML;
 const audio = sounds();
 const storage = loadCourse(config.content);
 const owner = storage.data;
-let data = owner, guest = null;
-const amount = () => guest ? 6 : built(owner);
-const accessible = i => i >= 0 && i < amount();
-const currentTask = i => !guest && owner.done === i;
-const themeOf = d => {
+let data = owner,
+  guest = null,
+  tour = null;
+const displayed = () => levelsFor(data, tour?.levels, guest);
+
+const amount = () => (guest ? 6 : built(owner));
+const accessible = (i) => !tour && !!displayed()[i];
+const currentTask = (i) => !guest && owner.done === i;
+const themeOf = (d) => {
   if (guest) return guest === destinations.aurora ? 'aurora' : 'amber';
   return [null, 'amber', 'lilac', 'aurora'][d.palette];
 };
-const titleOf = i => guest?.titles[i] || sites[i][5];
+const titleOf = (i) => guest?.titles[i] || sites[i][5];
 const save = () => {
-  if (data !== owner) return false;
+  if (tour || data !== owner) return false;
   const ok = storage.save();
   $('#notice').hidden = ok;
   $('#notice').textContent = storage.issue;
   return ok;
 };
 function exportPlanet() {
-  if (data !== owner) return;
+  if (tour || data !== owner) return;
   const next = config.cloneNode();
   next.content = encodeURIComponent(JSON.stringify(portable(data)));
   const html = sourceHTML.replace(placeholder, () => next.outerHTML);
@@ -78,25 +84,48 @@ const labels = sites.map(([name, ic, color], i) => {
   $('#labels').append(l);
   return l;
 });
+let mapRequest = 0;
 function preview(d, canvas) {
   if (canvas || $('#personal')) engine?.signName(d.name || 'Твой дом');
-  engine?.apply(d, amount(), themeOf(d), canvas);
+  engine?.apply(d, displayed(), themeOf(d), canvas);
   const [, land, sea] = palettes[d.palette];
   engine?.recolor(land, sea);
-  document.body.style.setProperty('--shift', [0,-41,153,76][d.palette] + 'deg');
+  document.body.style.setProperty('--shift', [0, -41, 153, 76][d.palette] + 'deg');
   if (!engine) {
-    $('#mapImage').style.backgroundImage = 'url("' + mapFor(guest ? {done:5, night:d.night} : d) + '")';
+    const levels = displayed(),
+      request = ++mapRequest;
+    $('#mapImage').setAttribute('aria-busy', 'true');
+    mapFor(d, levels, tour?.night ?? d.night).then((src) => {
+      if (request !== mapRequest) return;
+      $('#mapImage').setAttribute('aria-busy', 'false');
+      $('#mapImage').style.backgroundImage = 'url("' + src + '")';
+    });
+    $$('#flat .area').forEach((el, i) => {
+      const level = levels[i];
+      el.textContent = level || '';
+      el.setAttribute('aria-label', sites[i][0] + ' · ' + describe(i, level)[0]);
+      el.classList.toggle('selected', !!tour && (tour.all || tour.id === i));
+      el.onclick = () => {
+        if (tour) {
+          tour.id = i;
+          tour.all = false;
+          updateTour();
+        } else openSite(i);
+      };
+    });
     if (canvas) {
       const ctx = canvas.getContext('2d');
-      ctx.clearRect(0,0,510,240);
+      ctx.clearRect(0, 0, 510, 240);
       ctx.font = '800 32px nunito';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#283669';
-      ctx.fillText(['Чёлка','Кудри','Пучки'][d.hair]+' · '+palettes[d.palette][0],255,92);
-      for (const [j,key] of ['color','shirt','roof'].entries()) {
-        ctx.fillStyle = $('[data-choice="'+key+'"][data-index="'+d[key]+'"]').style.getPropertyValue('--dye');
+      ctx.fillText(['Чёлка', 'Кудри', 'Пучки'][d.hair] + ' · ' + palettes[d.palette][0], 255, 92);
+      for (const [j, key] of ['color', 'shirt', 'roof'].entries()) {
+        ctx.fillStyle = $('[data-choice="' + key + '"][data-index="' + d[key] + '"]').style.getPropertyValue(
+          '--dye',
+        );
         ctx.beginPath();
-        ctx.arc(170+j*85,151,31,0,Math.PI*2);
+        ctx.arc(170 + j * 85, 151, 31, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -112,17 +141,21 @@ function profile() {
   preview(data);
 }
 function progress() {
+  if (tour) return;
   const done = guest ? seen.size : data.done;
   $('#progress').classList.toggle('finished', !guest && done === 6);
-  $('.trail').innerHTML = sites.map((_, i) =>
-    '<i class="' + ((guest ? seen.has(i) : i<done) ? 'visited' : '') + '"></i>').join('');
-  $('#seen').textContent = guest ? 'Открыто ' + done + ' из 6' : 'Задания ' + done + '/6 · Здания ' + amount() + '/6';
+  $('.trail').innerHTML = sites
+    .map((_, i) => '<i class="' + ((guest ? seen.has(i) : i < done) ? 'visited' : '') + '"></i>')
+    .join('');
+  $('#seen').textContent = guest
+    ? 'Открыто ' + done + ' из 6'
+    : 'Задания ' + done + '/6 · Здания ' + amount() + '/6';
   $('#goal').textContent = guest ? 'Все работы' : goals[done];
   $('#progress').title = guest ? 'Все работы' : nextAction(data);
   $('#progress').setAttribute('aria-label', $('#seen').textContent + '. ' + $('#progress').title);
-  $('#view').setAttribute('aria-label','Планета 3D · Построено ' + amount() + ' из 6');
+  $('#view').setAttribute('aria-label', 'Планета 3D · Построено ' + amount() + ' из 6');
   labels.forEach((b, i) => {
-    b.classList.toggle('done', guest ? seen.has(i) : i<done);
+    b.classList.toggle('done', guest ? seen.has(i) : i < done);
     b.classList.toggle('future', !accessible(i));
     b.classList.toggle('nextGoal', currentTask(i));
     const status = accessible(i) ? titleOf(i) : 'Будущий участок';
@@ -132,7 +165,7 @@ function progress() {
   data.seen = [...seen];
   save();
 }
-$('#progress').onclick = () => guest || data.done === 6 ? gallery() : openSite(data.done);
+$('#progress').onclick = () => (guest || data.done === 6 ? gallery() : openSite(data.done));
 function updateMode(walk) {
   $('#overview').setAttribute('aria-pressed', !walk);
   $('#walk').setAttribute('aria-pressed', walk);
@@ -140,14 +173,17 @@ function updateMode(walk) {
   $('#enter').hidden = true;
 }
 function proximity(n) {
-  $('#enter').hidden = n < 0;
+  $('#enter').hidden = n < 0 || !!tour;
+  if (tour) return;
   if (n >= 0) {
     hint('');
-    $('#enter').innerHTML = icon(sites[n][1]) + (accessible(n) ? sites[n][0] : 'Как открыть?') + (small() ? '' : ' · E');
+    $('#enter').innerHTML =
+      icon(sites[n][1]) + (accessible(n) ? sites[n][0] : 'Как открыть?') + (small() ? '' : ' · E');
   }
 }
-function night(v) {
-  data.night = v;
+function night(v, persist = true) {
+  if (tour) tour.night = v;
+  else data.night = v;
   engine?.setNight(v);
   if (!engine) preview(data);
   document.body.classList.toggle('dark', v);
@@ -155,9 +191,10 @@ function night(v) {
   b.innerHTML = icon(v ? 'sun' : 'moon');
   b.title = v ? 'Включить день' : 'Включить ночь';
   b.setAttribute('aria-label', b.title);
-  save();
+  if (persist) save();
 }
 function palette(i) {
+  if (tour) return;
   data.palette = palettes[i] ? i : 0;
   preview(data);
   save();
@@ -168,12 +205,22 @@ function walk(v, reset = false) {
     v && !reset
       ? small()
         ? 'Джойстик или касание дорожки'
-          : 'WASD — идти · Пробел — прыгнуть · ПКМ — повернуть камеру'
+        : 'WASD — идти · Пробел — прыгнуть · ПКМ — повернуть камеру'
       : '',
   );
 }
 try {
-  engine = init($('#view'), labels, { mode: updateMode, proximity, open: openSite, audio, profile: data, amount: amount(), theme: themeOf(data) });
+  engine = init($('#view'), labels, {
+    mode: updateMode,
+    proximity,
+    open: openSite,
+    audio,
+    profile: data,
+    levels: displayed(),
+    insets,
+    prizeHeight: () => modal.offsetHeight + innerHeight * 0.05,
+    theme: themeOf(data),
+  });
 } catch (err) {
   console.warn('Режим карты', err.message);
   document.body.classList.add('no3d');
@@ -212,7 +259,7 @@ $('#profile').onclick = () => openSite(0);
 $('#sights').onclick = chooseSpot;
 let showBuildings = false;
 function chooseSpot() {
-  if (!engine) return;
+  if (tour || !engine) return;
   leave();
   const colors = ['#199fcd', '#bd6533', '#416bd1', '#299a70', '#d95183', '#218578'];
   const icons = ['falls', 'bridge', 'sail', 'tree', 'flower', 'pine'];
@@ -245,7 +292,9 @@ function chooseSpot() {
           icon(symbol) +
           '</span><span><b>' +
           name +
-          '</b>' + (buildings ? statusTag(i) : '') + '</span>' +
+          '</b>' +
+          (buildings ? statusTag(i) : '') +
+          '</span>' +
           icon('next') +
           '</button>',
       )
@@ -256,8 +305,7 @@ function chooseSpot() {
         if (buildings) {
           engine.approach(i);
           if (!accessible(i)) hint(nextAction(data));
-        }
-        else engine.visit(i);
+        } else engine.visit(i);
       };
     });
   }
@@ -270,7 +318,8 @@ $('#reset').onclick = () => walk(engine.walking, true);
 $('#plus').onclick = () => engine.zoomBy(1.19);
 $('#minus').onclick = () => engine.zoomBy(1 / 1.19);
 $('#night').onclick = () => night(!data.night);
-const soundButton = $('#sound'), mixer = $('#mixer');
+const soundButton = $('#sound'),
+  mixer = $('#mixer');
 function toggleMixer(open) {
   mixer.hidden = !open;
   soundButton.setAttribute('aria-expanded', String(open));
@@ -305,15 +354,19 @@ $('#mixMute').onclick = () => {
   updateSound();
 };
 updateSound();
-soundButton.onclick = e => {
+soundButton.onclick = (e) => {
   toggleMixer(mixer.hidden);
   if (!mixer.hidden && !e.detail) $('#musicVolume').focus();
 };
 $('#mixClose').onclick = closeMixer;
 for (const type of ['pointerdown', 'focusin']) {
-  document.addEventListener(type, e => {
-    if (!mixer.hidden && !mixer.contains(e.target) && !soundButton.contains(e.target)) toggleMixer(false);
-  }, true);
+  document.addEventListener(
+    type,
+    (e) => {
+      if (!mixer.hidden && !mixer.contains(e.target) && !soundButton.contains(e.target)) toggleMixer(false);
+    },
+    true,
+  );
 }
 $('#jump').onpointerdown = (e) => {
   if (e.button === 0) engine?.jump();
@@ -321,10 +374,14 @@ $('#jump').onpointerdown = (e) => {
 $('#jump').onclick = (e) => {
   if (!e.detail) engine?.jump();
 };
-$('#hud').addEventListener('click', (e) => {
-  const button = e.target.closest('button');
-  if (button && !mixer.contains(button) && !['sound', 'jump', 'enter'].includes(button.id)) audio.button();
-}, true);
+$('#hud').addEventListener(
+  'click',
+  (e) => {
+    const button = e.target.closest('button');
+    if (button && !mixer.contains(button) && !['sound', 'jump', 'enter'].includes(button.id)) audio.button();
+  },
+  true,
+);
 $('#all').onclick = gallery;
 $('#help').onclick = help;
 $('#enter').onclick = () => {
@@ -364,10 +421,40 @@ addEventListener('blur', release);
 addEventListener('resize', release);
 document.addEventListener('visibilitychange', release);
 let keyboardFocus = false;
-document.addEventListener('pointerdown', () => { keyboardFocus = false; }, true);
+document.addEventListener(
+  'pointerdown',
+  () => {
+    keyboardFocus = false;
+  },
+  true,
+);
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') keyboardFocus = true;
   if (transit || e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
+  if (tour) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      exitInspection();
+      return;
+    }
+    if (e.target.matches('select,input,textarea')) return;
+    if (/^Digit[1-5]$/.test(e.code)) {
+      if (!e.repeat) level(+e.key);
+      return;
+    }
+    if (e.code === 'KeyN') {
+      if (!e.repeat) $('#lightPreview').click();
+      return;
+    }
+    if (e.code === 'KeyR' || e.code === 'KeyP') {
+      if (!e.repeat) frameTour(e.code === 'KeyP' && tour.view !== 'walk' ? 'walk' : 'globe');
+      return;
+    }
+    if (!engine || !/^(Key[WASD]|Arrow|Shift|Space|Equal|Minus|NumpadAdd|NumpadSubtract)/.test(e.code))
+      return;
+    if ((/^(Key[WASD]|Arrow)/.test(e.code) || (e.code === 'Space' && !keyboardFocus)) && !engine.walking)
+      frameTour('walk');
+  }
   if (!mixer.hidden) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -376,6 +463,7 @@ addEventListener('keydown', (e) => {
     }
     if (mixer.contains(e.target) || (e.target === soundButton && e.code === 'Space')) return;
   }
+  if (e.target.matches('input,textarea,select,[contenteditable=true]')) return;
   if (e.code === 'KeyU' && !e.repeat) {
     openAtlas();
     return;
@@ -471,7 +559,8 @@ const cross =
   '<button class="xclose" aria-label="Закрыть" title="Закрыть (Esc)">' + icon('close') + '</button>';
 function show(type, markup) {
   toggleMixer(false);
-  audio.outside(false);
+  audio.outside(type === 'celebration');
+  if (type === 'celebration') audio.door();
   engine?.pause(true);
   hint('');
   release();
@@ -486,9 +575,12 @@ function statusTag(i) {
   if (guest) return '';
   if (currentTask(i)) return '<small class="now">★ ' + goals[i] + '</small>';
   if (!accessible(i)) return '<small class="later">После задания ' + i + '</small>';
-  return i < data.done ? '<small class="ready">Готово</small>' : '';
+  return (
+    '<small class="ready">' + (i < data.done ? 'Готово · ' : '') + 'Уровень ' + displayed()[i] + '</small>'
+  );
 }
 function gallery() {
+  if (tour) return;
   if (active >= 0) setPath(pathFor('works'), false);
   else if (location.hash !== '#' + pathFor('works')) setPath(pathFor('works'), true);
   leave();
@@ -514,8 +606,10 @@ function gallery() {
             (accessible(i) ? titleOf(i) : name) +
             '</b><em>' +
             name +
-            '</em>' + statusTag(i) + '</span>' +
-            ((guest ? seen.has(i) : i<data.done) ? icon('check') : icon('next')) +
+            '</em>' +
+            statusTag(i) +
+            '</span>' +
+            ((guest ? seen.has(i) : i < data.done) ? icon('check') : icon('next')) +
             '</button>',
         )
         .join('') +
@@ -524,9 +618,13 @@ function gallery() {
   $$('[data-site]').forEach((b, i) => (b.onclick = () => openSite(i)));
 }
 function help() {
+  if (tour) return;
   leave();
   const tips = [
-    ['Повернуть камеру', 'Зажми правую кнопку мыши и потяни. На экране проведи пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
+    [
+      'Повернуть камеру',
+      'Зажми правую кнопку мыши и потяни. На экране проведи пальцем. Для масштаба используй колесо, щипок или кнопки + и −.',
+    ],
     [
       'Открыть работу',
       'Нажми на здание, его название или цифру от 1 до 6. Звезда указывает на текущее задание. На пустом участке можно узнать, как открыть здание.',
@@ -535,8 +633,14 @@ function help() {
       'Гулять',
       'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. Нажми M или открой «Места». В разделе «Природа» выбери маршрут, в разделе «Здания» можно встать у любого входа. Нажми E или кнопку с названием здания, чтобы открыть работу.',
     ],
-    ['Прыгнуть', 'Нажми пробел или кнопку со стрелкой вверх рядом с масштабом. Чтобы разбежаться, удерживай Shift во время ходьбы.'],
-    ['Звук', 'Нажми на динамик. Передвигай ползунки «Музыка» и «Эффекты» по отдельности. Кнопка «Выключить всё» сохраняет выбранную громкость для следующего включения.'],
+    [
+      'Прыгнуть',
+      'Нажми пробел или кнопку со стрелкой вверх рядом с масштабом. Чтобы разбежаться, удерживай Shift во время ходьбы.',
+    ],
+    [
+      'Звук',
+      'Нажми на динамик. Передвигай ползунки «Музыка» и «Эффекты» по отдельности. Кнопка «Выключить всё» сохраняет выбранную громкость для следующего включения.',
+    ],
     ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
     [
       'Собрать портфолио',
@@ -544,17 +648,23 @@ function help() {
     ],
   ];
   if (guest) tips.pop();
+  else
+    tips.push([
+      'Как растут здания',
+      'В «Моих проектах» добавь готовую самостоятельную работу. Первые пять разных работ по одному навыку дают пять уровней. «Посмотреть здания» позволяет примерить любые изменения без записи в портфолио.',
+    ]);
   tips.push([
     'Путешествовать',
     'Открой «Вселенную» кнопкой с орбитой или клавишей U. Выбери планету и нажми «В гости». Вернуться можно кнопкой «Домой» или клавишей H. Звезда у здания отмечает главную работу автора. В гостях нельзя менять чужой профиль, добавлять ссылки или записывать голос.',
   ]);
-  if (guest) tips[1][1] = 'Нажми на здание, его название или цифру от 1 до 6. Звезда отмечает главную работу автора.';
+  if (guest)
+    tips[1][1] = 'Нажми на здание, его название или цифру от 1 до 6. Звезда отмечает главную работу автора.';
   if (!engine) {
     tips[0] = [
       'Карта 2D',
       'В этом браузере нет WebGL 2. Выбирай работы на карте или в меню. Для прогулки понадобится браузер с поддержкой WebGL 2.',
     ];
-      tips.splice(2, 4);
+    tips.splice(2, 4);
   }
   show(
     'guide',
@@ -602,23 +712,38 @@ function attach(i) {
   };
 }
 function finishSite(i, container) {
-  if (guest || active !== i || !container.isConnected || !complete(data, i)) return false;
+  if (guest || tour || active !== i || !container.isConnected) return false;
+  const already = accessible(i + 1);
+  if (!complete(data, i)) return false;
   progress(); // Durable milestone first. Reopening or reloading never starts a reveal.
-  const final = data.done === 6, dest = final ? 0 : data.done;
+  const final = data.done === 6,
+    dest = final ? 0 : data.done;
   leave();
   preview(data);
   setPath('', false);
-  const restore = engine?.celebrate(dest, !final && !data.legacy);
+  const restore = engine?.celebrate(dest, !final && !already);
   const heading = final ? 'Планета готова!' : sites[dest][0];
-  const prize = final ? 'Твоя награда — «Мастер планеты». На доме засияла звезда!' :
-    'Украшение — «' + prizes[i] + '»';
+  const prize = final
+    ? 'Твоя награда — «Мастер планеты». На доме засияла звезда!'
+    : 'Украшение — «' + prizes[i] + '»';
   document.body.classList.add('celebrating');
-  show('celebration', '<header><small>' + (final ? '6 из 6 · Все задания выполнены' :
-    'Задание ' + data.done + ' из 6 · ' + (data.legacy ? 'Новое украшение' : 'Построено!')) + '</small>' + cross +
-    '</header><h2 id="modalName">' + heading + '</h2><p>' + prize + '</p>' +
-    '<div class="inline"><button class="action" id="walkThere">' +
-    (final ? 'Все работы' : engine ? 'К зданию' : 'Открыть') +
-    '</button><button class="textAction" id="stay">Остаться</button></div>');
+  show(
+    'celebration',
+    '<header><small>' +
+      (final
+        ? '6 из 6 · Все задания выполнены'
+        : 'Задание ' + data.done + ' из 6 · ' + (already ? 'Новое украшение' : 'Построено!')) +
+      '</small>' +
+      cross +
+      '</header><h2 id="modalName">' +
+      heading +
+      '</h2><p>' +
+      prize +
+      '</p>' +
+      '<div class="inline"><button class="action" id="walkThere">' +
+      (final ? 'Все работы' : engine ? 'К зданию' : 'Открыть') +
+      '</button><button class="textAction" id="stay">Остаться</button></div>',
+  );
   const timeout = setTimeout(clearDialog, 5500);
   dispose = () => {
     clearTimeout(timeout);
@@ -635,13 +760,30 @@ function finishSite(i, container) {
   return true;
 }
 function openSite(i, viaURL = false) {
-  if (transit || !sites[i] || $('#atlas').open) return;
+  if (tour || transit || !sites[i] || $('#atlas').open) return;
   if (!accessible(i)) {
     if (!viaURL) setPath(pathFor(sites[i][3]), !modal.open);
     leave();
-    show('locked', '<header><h2 id="modalName">' + sites[i][0] + '</h2>' + cross +
-      '</header><p>Здесь появится здание после задания ' + i + '.</p><p>' + nextAction(data) +
-      '</p><button class="primary" id="goTask">' + icon(sites[data.done][1]) + sites[data.done][0] + '</button>');
+    show(
+      'locked',
+      '<header><h2 id="modalName">' +
+        sites[i][0] +
+        '</h2>' +
+        cross +
+        '</header><p>Здание появится после задания ' +
+        i +
+        ' или первой самостоятельной работы в разделе «Мои проекты».</p><p>' +
+        nextAction(data) +
+        '</p><button class="primary" id="goTask">' +
+        icon(sites[data.done][1]) +
+        sites[data.done][0] +
+        '</button>',
+    );
+    $('#goTask').insertAdjacentHTML(
+      'afterend',
+      '<button class="soft" id="plotProjects">Мои проекты</button>',
+    );
+    $('#plotProjects').onclick = () => projects(i);
     $('#goTask').onclick = () => navigate(sites[data.done][3], false);
     return;
   }
@@ -688,18 +830,21 @@ function openSite(i, viaURL = false) {
     return;
   }
   attach(i);
+  $('#attach').insertAdjacentHTML('afterend', '<button class="soft" id="siteProjects">Мои проекты</button>');
+  $('#siteProjects').onclick = () => projects(i);
   if (!accessible(i + 1)) {
     $('#forward').innerHTML = 'На планету' + icon('globe');
     $('#forward').onclick = dismiss;
   }
-  if (i > 0) $('.site small').textContent = 'Модуль ' + (i+1) + ' из 6 · ' +
-    (i===4 ? 'Практика' : 'Встроенный пример');
+  if (i > 0)
+    $('.site small').textContent =
+      'Модуль ' + (i + 1) + ' из 6 · ' + (i === 4 ? 'Практика' : 'Встроенный пример');
   if (currentTask(i)) {
     $('#demo').insertAdjacentHTML('beforebegin', '<p class="task">' + nextAction(data) + '</p>');
   }
-  if (i===0) {
+  if (i === 0) {
     $('#modalName').textContent = data.planet || 'Моя планета';
-    if (!data.done && !data.legacy) $('.site small').textContent = '1 из 6 · Построй Игровой центр';
+    if (!data.done && !accessible(1)) $('.site small').textContent = '1 из 6 · Построй Игровой центр';
   }
   const container = $('#demo');
   dispose = workshops[i]({
@@ -711,7 +856,11 @@ function openSite(i, viaURL = false) {
     openSite,
     exportPlanet,
     finish: () => finishSite(i, container),
-    accessible, audio, storage, palettes, preview,
+    accessible,
+    audio,
+    storage,
+    palettes,
+    preview,
     alternative: storage.alternative,
     $,
     el: $('#demo'),
@@ -758,7 +907,7 @@ function home() {
   else navigate('', false, 'home');
 }
 function openAtlas() {
-  if (!modal.open && !transit && !$('#atlas').open) navigate('universe');
+  if (!tour && !modal.open && !transit && !$('#atlas').open) navigate('universe');
 }
 $('#goHome').onclick = home;
 $('#universe').onclick = openAtlas;
@@ -788,6 +937,7 @@ function switchPlanet(key, animate) {
   document.body.dataset.planet = key;
 
   $('#goHome').hidden = !guest;
+  $('#growthActions').hidden = !!guest;
   $('#profile').setAttribute(
     'aria-label',
     guest ? 'В гостях у ' + guest.name + '. Открыть профиль' : 'Открыть профиль автора',
@@ -799,6 +949,10 @@ function switchPlanet(key, animate) {
   engine?.arrive(session.position, animate);
 }
 function route(allowFlight = true) {
+  if (tour) {
+    setPath('', false);
+    return;
+  }
   toggleMixer(false);
   if (transit) {
     clearTimeout(transit);
@@ -821,7 +975,7 @@ function route(allowFlight = true) {
     transit = 0;
     if (key !== current) switchPlanet(key, animate);
     engine?.cover(onMap);
-      audio.outside(!onMap);
+    audio.outside(!onMap);
     if (onMap) {
       atlas.show(current, selected);
     } else {
@@ -839,3 +993,259 @@ function route(allowFlight = true) {
 }
 addEventListener('hashchange', () => route());
 route(false);
+
+const inspector = $('#inspection');
+const options = sites.map(([name], i) => '<option value="' + i + '">' + name + '</option>').join('');
+$('#buildingList').innerHTML = '<option value="all" disabled hidden>Все здания</option>' + options;
+function insets() {
+  const box = inspector.getBoundingClientRect();
+  return matchMedia('(max-width: 760px) and (orientation:portrait)').matches
+    ? { right: 0, bottom: innerHeight - box.top }
+    : { right: innerWidth - box.left, bottom: 0 };
+}
+function syncTour() {
+  const { id, levels, all, view, night: dark } = tour;
+  const n = levels[id];
+  const [name, change] = describe(id, n);
+  $('.which span').innerHTML = all ? icon('globe') : symbol(id);
+  $('#buildingList').value = all ? 'all' : id;
+  $('#lightPreview').innerHTML = icon(dark ? 'sun' : 'moon') + (dark ? 'День' : 'Ночь');
+  $('#walkLight').innerHTML = icon(dark ? 'sun' : 'moon');
+  $('#walkLight').setAttribute('aria-label', dark ? 'Включить день' : 'Включить ночь');
+  $('.levelInfo b').textContent = all ? 'Все здания · уровень ' + n : name;
+  $('.levelInfo small').textContent = all ? 'Выбери общий уровень для шести зданий' : change;
+  $$('#levels [data-level]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.level === n));
+  $('#higher').disabled = n === 5;
+  $('#lower').disabled = n <= 1;
+  $('#uniform').setAttribute('aria-pressed', all);
+  $('#emptyLot').disabled = id === 0 || all;
+  $('#emptyLot').setAttribute('aria-pressed', !n);
+  $$('.views button').forEach((b) => b.setAttribute('aria-pressed', view === b.dataset.view));
+  inspector.dataset.view = view;
+  $('#view').setAttribute(
+    'aria-label',
+    'Просмотр зданий · ' + sites.map(([name], i) => name + ' ' + levels[i]).join(', '),
+  );
+}
+function updateTour() {
+  preview(owner);
+  engine?.avoidBuild();
+  syncTour();
+}
+function frameTour(view) {
+  release();
+  tour.view = engine ? view : 'globe';
+  syncTour();
+  engine?.inspect(tour.id, view);
+}
+function level(n) {
+  if (!tour || n < 1 || n > 5) return;
+  if (tour.all) tour.levels.fill(n);
+  else tour.levels[tour.id] = n;
+  updateTour();
+}
+$('#inspect').onclick = () => {
+  if (guest || tour || transit || modal.open || $('#atlas').open) return;
+  hint('');
+  toggleMixer(false);
+  const levels = levelsFor(owner);
+  levels[3] = 1;
+  tour = { id: 3, levels, night: owner.night, all: false };
+  document.body.classList.add('inspecting');
+  inspector.hidden = false;
+  try {
+    history.pushState({ inspection: true }, '', location.href);
+  } catch {}
+  frameTour('close');
+  updateTour();
+  $('#leaveInspection').focus({ preventScroll: true });
+};
+function exitInspection(back = true) {
+  if (!tour) return;
+  release();
+  tour = null;
+  inspector.hidden = true;
+  document.body.classList.remove('inspecting');
+  preview(owner);
+  night(owner.night, false);
+  engine?.inspect(0, 'exit');
+  $('#view').setAttribute('aria-label', 'Планета 3D · Построено ' + amount() + ' из 6');
+  $('#inspect').focus({ preventScroll: true });
+  if (back && history.state?.inspection) history.back();
+}
+addEventListener('popstate', () => {
+  if (!tour) return;
+  if (location.hash) {
+    // Drop a typed work route without letting a subsequent hashchange visit it.
+    history.replaceState({ inspection: true }, '', location.href.split('#')[0]);
+    return;
+  }
+  exitInspection(false);
+});
+addEventListener('pagehide', () => {
+  if (tour) exitInspection(false);
+});
+$('#leaveInspection').onclick = () => exitInspection();
+$('#buildingList').onchange = (e) => {
+  tour.id = +e.target.value;
+  tour.all = false;
+  if (!engine) updateTour();
+  frameTour('close');
+};
+$('#walkLight').onclick = $('#lightPreview').onclick = () => {
+  night(!tour.night);
+  syncTour();
+};
+$('#lower').onclick = () => level(tour.levels[tour.id] - 1);
+$('#higher').onclick = () => level(tour.levels[tour.id] + 1);
+$$('[data-level]').forEach((b) => (b.onclick = () => level(+b.dataset.level)));
+$$('.views button').forEach((b) => (b.onclick = () => frameTour(b.dataset.view)));
+$('#uniform').onclick = () => {
+  tour.all = !tour.all;
+  if (tour.all) {
+    level(tour.levels[tour.id] || 1);
+    frameTour('globe');
+  } else frameTour('close');
+};
+$('#mine').onclick = () => {
+  tour.all = false;
+  tour.levels = levelsFor(owner);
+  night(owner.night);
+  updateTour();
+};
+$('#emptyLot').onclick = () => {
+  if (!tour.id || tour.all) return;
+  tour.levels[tour.id] = 0;
+  updateTour();
+};
+
+$('#projects').onclick = () => projects(3);
+function projects(i, entry, notice = '') {
+  if (tour || guest || transit || $('#atlas').open) return;
+  if (location.hash) setPath('', false);
+  leave();
+  const list = owner.projects[i],
+    rank = mastery(owner, i),
+    current = displayed()[i];
+  const skills = [
+    'Веб-дизайн',
+    'Разработка игр',
+    'Приложения',
+    'Видео и анимация',
+    'Запись и монтаж звука',
+    'Презентации',
+  ];
+  const hint =
+    rank === 5
+      ? 'Достигнут уровень 5. Новые работы останутся в списке.'
+      : (current && !rank
+          ? 'Здание уже есть. Первая работа подтвердит уровень 1, вторая откроет уровень 2. '
+          : '') +
+        catalogue[i][rank][2] +
+        '.';
+  show(
+    'logbook',
+    `<header><h2 id="modalName">Мои проекты</h2>${cross}</header>
+    <select id="skill" aria-label="Выбери навык">${options}</select>
+    <div class="summary">${symbol(i)}<div><b>${skills[i]} · ${rank}/5</b>
+    <small>${describe(i, current)[0]} · Работ в списке — ${list.length}</small></div></div>
+    <p>${hint}</p><small role="status">${notice}</small>
+    <form id="projectForm" novalidate>
+      <label>Название работы<input id="workTitle" required maxlength="80" autocomplete="off"></label>
+      <label>Чему ты научился?<textarea id="practice" rows="2" required maxlength="240"></textarea></label>
+      <label>Ссылка на проект · по желанию<input id="projectURL" type="url" maxlength="1600" placeholder="https://…" autocomplete="off"></label>
+      <label class="pledge"><input id="confirmWork" type="checkbox" required>Я подтверждаю, что сделал эту работу сам</label>
+      <small id="workError" role="alert"></small>
+      <div class="inline"><button class="action" id="register">${entry ? 'Сохранить изменения' : 'Добавить работу'}</button>
+      ${entry ? '<button type="button" class="textAction" id="cancelEdit">Отмена</button>' : ''}</div>
+    </form>
+    <div id="prior"></div>
+    <small>В копию войдут профиль, облик, палитра, освещение, задания, награды, уровни, названия, описания, номера и ссылки на работы. Записи, рекорд, история посещений и громкость останутся на устройстве.</small>
+    <button id="copyProjects" class="soft">Скачать планету</button>`,
+  );
+  $('#copyProjects').onclick = exportPlanet;
+  $('#skill').value = i;
+  $('#skill').onchange = (e) => projects(+e.target.value);
+  for (const item of list.slice().reverse()) {
+    const row = document.createElement('div');
+    row.innerHTML = '<span><b></b><small></small></span><button class="textAction">Изменить</button>';
+    row.querySelector('b').textContent = item.title;
+    row.querySelector('small').textContent = item.skill;
+    row.querySelector('button').onclick = () => projects(i, item);
+    if (item.link) {
+      const a = document.createElement('a');
+      a.rel = 'noopener noreferrer';
+      a.target = '_blank';
+      a.href = item.link;
+      a.textContent = 'Открыть работу ↗';
+      row.firstChild.append(a);
+    }
+    $('#prior').append(row);
+  }
+  if (entry) {
+    $('#workTitle').value = entry.title;
+    $('#practice').value = entry.skill;
+    $('#projectURL').value = entry.link;
+    $('#cancelEdit').onclick = () => projects(i);
+  }
+  const form = $('#projectForm');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (tour || guest || !form.isConnected || !modal.open || $('#register').disabled) return;
+    if (!$('#confirmWork').checked) {
+      $('#workError').textContent = 'Подтверди, что это твоя самостоятельная работа.';
+      return;
+    }
+    try {
+      record(
+        owner,
+        i,
+        { title: $('#workTitle').value, skill: $('#practice').value, link: $('#projectURL').value },
+        entry?.id,
+      );
+    } catch (error) {
+      $('#workError').textContent = error.message;
+      return;
+    }
+    $('#register').disabled = true;
+    progress();
+    const n = displayed()[i];
+    if (n === current) {
+      projects(
+        i,
+        null,
+        (entry
+          ? 'Изменения сохранены.'
+          : !rank
+            ? 'Уровень 1 подтверждён. Следующая работа откроет уровень 2!'
+            : 'Работа добавлена.') +
+          ' ' +
+          storage.issue,
+      );
+      return;
+    }
+    preview(owner);
+    const restore = engine?.celebrate(i, true, current > 0);
+    const [name, change] = describe(i, n);
+    document.body.classList.add('celebrating');
+    show(
+      'celebration',
+      `<header><small>${sites[i][0]} · Уровень ${n} из 5</small>${cross}</header>
+      <h2 id="modalName">${name}</h2><p>${change}</p>
+      <div class="inline"><button class="action" id="walkThere">${engine ? 'К зданию' : 'Открыть'}</button>
+      <button class="textAction" id="stay">Остаться</button></div>`,
+    );
+    const timeout = setTimeout(clearDialog, 6700);
+    dispose = () => {
+      clearTimeout(timeout);
+      document.body.classList.remove('celebrating');
+      restore?.();
+    };
+    $('#stay').onclick = clearDialog;
+    $('#walkThere').onclick = () => {
+      clearDialog();
+      if (engine) engine.approach(i);
+      else openSite(i);
+    };
+  };
+}

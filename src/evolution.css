@@ -1,0 +1,573 @@
+#growthActions {
+  position: absolute;
+  left: var(--gutter);
+  bottom: calc(var(--edge) + 82px);
+  display: grid;
+  gap: 11px;
+  justify-items: start;
+}
+#growthActions button {
+  min-height: 43px;
+  padding: 0 16px;
+  font-size: 15px;
+  gap: 7px;
+}
+#growthActions .ico {
+  width: 19px;
+}
+#inspect {
+  background: linear-gradient(145deg, #218dae, #076d8c);
+  box-shadow:
+    0 4px #115377,
+    0 6px 21px #2654a13b,
+    inset 0 2px #90f4ff85;
+}
+#projects {
+  color: #423593;
+}
+#plotProjects,
+#siteProjects {
+  margin: 10px auto 0;
+  width: 100%;
+}
+#inspection {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 12px;
+  width: 342px;
+  padding: 19px;
+  border-radius: 29px;
+  background: linear-gradient(148deg, #fffffff7, #eff6fff5);
+  backdrop-filter: blur(16px);
+  box-shadow:
+    inset 0 0 0 2px #ffffffed,
+    0 9px 36px #11296640;
+}
+.inspectHead,
+.which,
+.scope,
+.views,
+#levels,
+.summary,
+#prior > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.inspectHead,
+#prior > div {
+  justify-content: space-between;
+}
+.inspectHead strong {
+  font-weight: 1000;
+  font-size: 17px;
+}
+#inspection button {
+  min-height: 39px;
+  border-radius: 14px;
+  padding-inline: 9px;
+  gap: 4px;
+  font-size: 14px;
+}
+#inspection .ico {
+  width: 18px;
+  height: 18px;
+}
+#walkLight {
+  margin-left: auto;
+  background: #e1e9fa;
+  color: #423593;
+}
+#inspection:not([data-view='walk']) #walkLight {
+  display: none;
+}
+#modal.editing #siteProjects {
+  display: none;
+}
+#leaveInspection {
+  color: #4739ac;
+  background: #ebe6ff;
+}
+.which {
+  border-radius: 18px;
+  padding: 6px;
+  background: white;
+}
+.which > span {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+}
+#buildingList {
+  color: #26365f;
+  border: none;
+  background: white;
+  flex: 1;
+  min-width: 0;
+  height: 37px;
+  font-weight: 1000;
+  cursor: pointer;
+}
+#lightPreview {
+  background: #ffeeb8;
+  color: #744524;
+}
+body:not(.dark) #lightPreview {
+  color: #fff;
+  background: #3e4284;
+}
+.levelInfo {
+  padding: 2px 3px;
+  min-height: 74px;
+}
+.levelInfo b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.13;
+  font-weight: 1000;
+  color: #282263;
+}
+.levelInfo small,
+.inspectHint {
+  display: block;
+  margin-top: 6px;
+  color: #405a80;
+  font-size: 14px;
+  line-height: 1.29;
+}
+.inspectHint {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+}
+#levels button,
+.views button,
+.scope button {
+  flex: 1;
+  background: #e1e9fa;
+  color: #304c81;
+}
+#levels button {
+  padding: 0;
+  font-size: 19px;
+  font-weight: 1000;
+}
+#levels #higher,
+#levels #lower {
+  background: transparent;
+  flex: 0.8;
+}
+#inspection button[aria-pressed='true'] {
+  color: white;
+  background: linear-gradient(138deg, #8363fb, #553bd4);
+  box-shadow:
+    inset 0 2px #ab93ff,
+    0 3px #4126b7;
+}
+#inspection .scope button {
+  flex: auto;
+  font-size: 13px;
+  padding-inline: 5px;
+  background-color: #d6f4f3;
+  color: #0c6768;
+}
+#inspection .scope [aria-pressed='true'] {
+  color: white;
+  background: #067985;
+  box-shadow: 0 3px #045563;
+}
+.views {
+  border-top: 1px solid #d5dff2;
+  padding-top: 12px;
+}
+#inspection .views button {
+  padding: 0;
+}
+body.inspecting #hud > :not(#inspection, #zoom, #stick),
+.inspecting #reset,
+.inspecting #labels,
+.inspecting #toast {
+  display: none;
+}
+.inspecting:not(.walking) #zoom {
+  left: 16px;
+  right: auto;
+  bottom: 18px;
+}
+#inspection[data-view='walk'] {
+  width: min(380px, 96vw);
+  top: 10px;
+  transform: translateX(50%);
+  right: 50%;
+  padding: 10px 14px;
+  gap: 5px;
+}
+#inspection[data-view='walk'] > :is(.scope, .levelInfo, #levels, .inspectHint, .which) {
+  display: none;
+}
+#inspection[data-view='walk'] .views {
+  padding: 0;
+  border: 0;
+}
+.no3d #inspection .views,
+.no3d #inspection .inspectHint {
+  display: none;
+}
+.no3d.inspecting #flat {
+  left: calc(50% - 180px);
+  height: min(90dvh, 100vw - 380px);
+}
+#modal.logbook {
+  width: 476px;
+  max-width: 96vw;
+  padding: 21px;
+}
+.logbook p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.logbook small {
+  display: block;
+  color: #465988;
+  font-size: 13px;
+  line-height: 1.33;
+}
+.logbook #skill {
+  margin: 14px 0;
+  cursor: pointer;
+}
+.logbook .summary {
+  background: #eff6fc;
+  gap: 11px;
+  padding: 10px;
+  border-radius: 16px;
+}
+.logbook [role='status'] {
+  color: #007667;
+}
+.logbook #workError {
+  color: #ad2541;
+}
+#projectForm {
+  display: grid;
+  gap: 9px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+#projectForm label {
+  display: grid;
+  gap: 4px;
+}
+#projectForm .pledge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#projectForm input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  accent-color: #6246de;
+}
+#projectForm .action {
+  flex: 1;
+}
+#prior > div {
+  overflow-wrap: anywhere;
+  gap: 12px;
+  border-top: 1px solid #d5e0f6;
+  padding: 11px 0;
+}
+#prior a {
+  font-size: 13px;
+  color: #423593;
+}
+#copyProjects {
+  margin-top: 9px;
+  width: 100%;
+}
+@media (max-width: 1000px), (pointer: coarse) {
+  #growthActions button {
+    font-size: 13px;
+    min-height: 38px;
+    padding: 0 11px;
+  }
+  #growthActions {
+    gap: 8px;
+  }
+  .walking #growthActions {
+    bottom: calc(var(--edge) + 119px);
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #growthActions,
+  .walking #growthActions {
+    bottom: calc(162px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 9px;
+  }
+  #growthActions button {
+    padding: 0 11px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  #growthActions .ico {
+    width: 16px;
+  }
+  .walking #growthActions {
+    top: calc(var(--edge) + 154px);
+    bottom: auto;
+  }
+  #inspection:not([data-view='walk']) {
+    width: min(97vw, 440px);
+    top: auto;
+    bottom: max(7px, env(safe-area-inset-bottom));
+    right: 50%;
+    transform: translateX(50%);
+    padding: 11px 13px;
+    gap: 7px;
+    border-radius: 23px;
+  }
+  #inspection .inspectHint {
+    display: none;
+  }
+  .levelInfo {
+    min-height: 57px;
+  }
+  .levelInfo b {
+    font-size: 17px;
+  }
+  .levelInfo small {
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .views {
+    padding-top: 7px;
+  }
+  .inspecting:not(.walking) #zoom {
+    top: 10px;
+    bottom: auto;
+    left: 8px;
+  }
+  .no3d.inspecting #flat {
+    top: calc(50% - 149px);
+    left: 50%;
+    height: min(96vw, 100dvh - 278px);
+  }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  #growthActions,
+  .walking #growthActions {
+    left: 6px;
+    gap: 6px;
+  }
+  #growthActions button {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  #growthActions .ico {
+    display: none;
+  }
+  #inspection button {
+    min-height: 35px;
+    font-size: 13px;
+  }
+  #inspection .which {
+    padding: 2px;
+  }
+  #inspection .levelInfo {
+    min-height: 54px;
+  }
+  #inspection .levelInfo small {
+    font-size: 12px;
+  }
+  #inspection .inspectHead strong {
+    font-size: 15px;
+  }
+  #inspection:not([data-view='walk']) {
+    gap: 4px;
+  }
+  #levels button {
+    font-size: 17px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #growthActions,
+  .walking #growthActions {
+    left: 9px;
+    bottom: 12px;
+    gap: 6px;
+  }
+  #growthActions button {
+    padding: 0 9px;
+    font-size: 11px;
+    min-height: 34px;
+  }
+  #growthActions .ico {
+    display: none;
+  }
+  .walking #growthActions {
+    left: auto;
+    right: 9px;
+    top: 64px;
+    bottom: auto;
+  }
+  #inspection:not([data-view='walk']) {
+    right: 7px;
+    width: 255px;
+    padding: 10px;
+    gap: 5px;
+    border-radius: 21px;
+  }
+  #inspection .inspectHead strong {
+    font-size: 14px;
+  }
+  #inspection .which {
+    padding: 3px;
+  }
+  #inspection .which > span,
+  .inspectHint {
+    display: none;
+  }
+  #inspection .views {
+    padding-top: 5px;
+  }
+  #inspection button,
+  #buildingList {
+    font-size: 12px;
+    min-height: 34px;
+    padding-inline: 5px;
+  }
+  #inspection .scope button {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+  #inspection #levels button {
+    font-size: 16px;
+  }
+  .levelInfo {
+    min-height: 58px;
+  }
+  .levelInfo b {
+    font-size: 16px;
+  }
+  .levelInfo small {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .no3d.inspecting #flat {
+    left: calc(50% - 130px);
+    height: min(90dvh, 100vw - 266px);
+  }
+}
+
+@media (min-width: 761px) {
+  #inspection[data-view='walk'] {
+    left: 16px;
+    right: auto;
+    transform: none;
+    width: 315px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #inspection[data-view='walk'] {
+    left: 6px;
+    right: auto;
+    transform: none;
+    width: 191px;
+    top: 6px;
+    padding: 5px;
+  }
+  #inspection[data-view='walk'] strong {
+    display: none;
+  }
+  #inspection[data-view='walk'] .inspectHead {
+    position: fixed;
+    top: 8px;
+    right: 9px;
+  }
+  #inspection[data-view='walk'] {
+    backdrop-filter: none;
+  }
+  #inspection[data-view='walk'] .views button {
+    font-size: 11px;
+  }
+  .walking #growthActions {
+    right: auto;
+    left: 8px;
+    top: 64px;
+  }
+  .walking #growthActions #projects {
+    display: none;
+  }
+  .walking #progress {
+    left: calc(50% - 66px);
+  }
+  #walkLight {
+    min-width: 37px;
+  }
+}
+#flat .area {
+  align-items: flex-end;
+  color: white;
+  font-size: clamp(14px, 3vw, 24px);
+  text-shadow:
+    0 2px 6px #000,
+    0 1px 3px #000;
+}
+#flat .area.selected {
+  box-shadow: 0 0 0 3px #ffe489;
+}
+.no3d.inspecting #inspection[data-view='globe'] .views {
+  display: none;
+}
+.no3d.inspecting #zoom {
+  display: none;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .walking #growthActions {
+    top: auto;
+    bottom: calc(94px + env(safe-area-inset-bottom));
+    left: calc(50% - 25px);
+    transform: translateX(-50%);
+    gap: 4px;
+  }
+  .walking #growthActions button {
+    width: 38px;
+    min-height: 38px;
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+  .walking #growthActions .ico {
+    display: block;
+    width: 19px;
+  }
+  .walking #progress.finished {
+    display: none;
+  }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .walking #growthActions {
+    left: calc(50% - 14px);
+    bottom: calc(83px + env(safe-area-inset-bottom));
+  }
+  .walking #growthActions button {
+    width: 35px;
+    min-height: 35px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) and (min-height: 701px) {
+  #growthActions {
+    bottom: calc(173px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 600px) {
+  body:not(.walking) #growthActions {
+    bottom: 5px;
+    left: 5px;
+  }
+}

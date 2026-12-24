@@ -135,8 +135,10 @@ function artwork(c) {
       if (name === 'flight' || name === 'orbit') {
         c.textAlign = 'center';
         c.fillStyle = '#ffedad';
-        c.font = '1000 47px nunito, sans-serif';
-        c.fillText(name === 'flight' ? 'ПЕРВЫЙ' : 'ПОЛЁТ', 128, 346, 224);
+        c.font = '1000 41px nunito, sans-serif';
+        c.fillText(name === 'flight' ? 'ПЕРВЫЙ ПОЛЁТ' : 'ОРБИТА', 128, 328, 228);
+        c.fillStyle = '#fff';
+        c.fillText('ПРИМЕР',128,385,214);
       } else {
         spark(184, 75, 25);
         spark(65, 201, 14);

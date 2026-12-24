@@ -11,7 +11,7 @@ const out = process.argv[2]
 const file = pathToFileURL(path.resolve(process.argv[3] || path.join(__dirname, '../dist/index.html'))).href;
 fs.mkdirSync(out, { recursive: true });
 const errors = [];
-const key = 'planet.course.v2.demo';
+const key = 'planet.course.v3.demo';
 const id = (i) => ['#personal', '#board', '#swatches', '#screen', '#sample', '#slide'][i];
 const sample = path.resolve(__dirname, '../src/bird.mp3');
 function inspectAudio() {
@@ -69,7 +69,7 @@ function flatMap() {
       const encoded = document.querySelector('meta[name=planet-config]').content;
       const tail = encoded ? JSON.parse(decodeURIComponent(encoded)).copyID : 'demo';
       const branch = location.search === '?course=new' ? '.new' : '';
-      return JSON.parse(localStorage.getItem('planet.course.v2.' + tail + branch));
+      return JSON.parse(localStorage.getItem('planet.course.v3.' + tail + branch));
     });
   const shot = async (name) => {
     await p.mouse.move(2, 2);
@@ -292,13 +292,13 @@ function flatMap() {
     assert.equal(await owner.evaluate((k) => JSON.parse(localStorage[k]).done, key), 3);
     await owner.close();
     const partialID = await p.evaluate(() =>
-      Object.keys(localStorage).find((k) => k.startsWith('planet.course.v2')),
+      Object.keys(localStorage).find((k) => k.startsWith('planet.course.v3')),
     );
     await p.goto(complete);
     assert.equal(await p.evaluate((k) => JSON.parse(localStorage[k]).done, partialID), 6);
     assert.equal(
       await p.evaluate(
-        () => Object.keys(localStorage).filter((k) => k.startsWith('planet.course.v2.')).length,
+        () => Object.keys(localStorage).filter((k) => k.startsWith('planet.course.v3.')).length,
       ),
       2,
     );
@@ -372,7 +372,12 @@ function flatMap() {
     await p.close();
     p = await fresh(file, flatMap);
     await exists('#flat');
-    const layer = () => el('#mapImage').evaluate((x) => x.style.backgroundImage);
+    const layer = async () => {
+      await exists('#mapImage[aria-busy="false"]');
+      const value=await el('#mapImage').evaluate((x) => x.style.backgroundImage);
+      assert(value.startsWith('url("data:image/'));
+      return value;
+    };
     const old = await layer();
     await click('.area:nth-last-child(1)');
     await exists('.locked');

@@ -37,7 +37,7 @@ const html = r('src/layout.html')
     '/*STYLE*/',
     () =>
       fonts +
-      ['style','atlas','course'].map(file => r('src/'+file+'.css')).join('\n'),
+      ['style','atlas','course','evolution'].map(file => r('src/'+file+'.css')).join('\n'),
   )
   .replace('/*SCRIPT*/', () => outputFiles[0].text.replaceAll('</script', '<\\/script'))
   .replace(

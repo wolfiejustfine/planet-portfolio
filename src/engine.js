@@ -1,5 +1,5 @@
 import { sparks } from './plots.js';
-import { at, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
+import { at, height as elevation, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
 import { softMap } from './paint.js';
 import { signName } from './cottage.js';
@@ -59,7 +59,20 @@ export function init(canvas, labels, events) {
   const sky = makeSky(() => {
       need = true;
     }),
-    { sites, lots, develop, obstacles, boat, effects, terrain, pickDeck, waterSurface, season, foliage } = makeWorld(world);
+    {
+      sites,
+      paths,
+      lots,
+      develop,
+      obstacles,
+      boat,
+      effects,
+      terrain,
+      pickDeck,
+      waterSurface,
+      season,
+      foliage,
+    } = makeWorld(world);
   const nav = navigation(obstacles);
   // A single, non-pickable rim follows the active door, even at night.
   const threshold = new T.Mesh(
@@ -89,13 +102,29 @@ export function init(canvas, labels, events) {
   const player = group(world);
   const hero = traveller(player);
   const outline = silhouette(player);
-  let count = 0, nature, previewCanvas, reveal, celebrating = false;
+  let inspection = null,
+    nature,
+    previewCanvas,
+    reveal,
+    celebrating = false;
   const dust = sparks();
-  const ready = i => i >= 0 && i < count;
-  function apply(profile, amount, theme, canvas) {
-    develop(amount, profile);
-    if (count !== amount) nav.refresh();
-    count = amount;
+  const pulse = group(world);
+  const gleam = new T.SpriteMaterial({
+    map: softMap(),
+    color: '#ffc83a',
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  for (let j = 0; j < 9; j++) {
+    const dot = new T.Sprite(gleam);
+    dot.scale.setScalar(j === 0 ? 1.52 : 1 - j * 0.098);
+    pulse.add(dot);
+  }
+  pulse.visible = false;
+  const ready = (i) => !!lots[i]?.level;
+  function apply(profile, levels, theme, canvas) {
+    if (develop(levels, profile)) nav.refresh();
     hero.dress(profile);
     previewCanvas = canvas;
     if (nature !== theme) {
@@ -107,33 +136,35 @@ export function init(canvas, labels, events) {
   // Draw a front view of the current rig using this renderer. The tiny preview
   // is copied only on change. Mesh clones share geometry and materials.
   const fitting = new T.Scene();
-  const lens = new T.OrthographicCamera(-2.15, 2.15, 1.01, -1.01, .1, 21);
+  const lens = new T.OrthographicCamera(-2.15, 2.15, 1.01, -1.01, 0.1, 21);
   const lamp = new T.DirectionalLight('#fff0dd', 2.42);
   lamp.position.set(-4, 5, 6);
   lens.position.set(0, 1.3, 8);
-  lens.lookAt(0, .9, 0);
+  lens.lookAt(0, 0.9, 0);
   fitting.add(lamp, new T.HemisphereLight('#fff7e8', '#e3dcff', 1.92));
   function portrait(target) {
-    const figure = hero.body.clone(), house = lots[0].structure.clone();
-    figure.rotation.set(0, .22, 0);
-    figure.position.set(-1.1,.009,0);
-    house.position.set(.9,.06,0);
-    house.rotation.y = -.42;
-    house.scale.setScalar(.46);
-    fitting.add(figure,house);
-    const scale = Math.min(1, canvas.width/target.width, canvas.height/target.height);
-    const width = Math.floor(target.width*scale), height = Math.floor(target.height*scale);
+    const figure = hero.body.clone(),
+      house = lots[0].structure.clone();
+    figure.rotation.set(0, 0.22, 0);
+    figure.position.set(-1.1, 0.009, 0);
+    house.position.set(0.9, 0.06, 0);
+    house.rotation.y = -0.42;
+    house.scale.setScalar(lots[0].level === 5 ? 0.327 : lots[0].level >= 3 ? 0.381 : 0.46);
+    fitting.add(figure, house);
+    const scale = Math.min(1, canvas.width / target.width, canvas.height / target.height);
+    const width = Math.floor(target.width * scale),
+      height = Math.floor(target.height * scale);
     const viewport = r.getViewport(new T.Vector4());
-    r.setViewport(0,0,width/r.getPixelRatio(),height/r.getPixelRatio());
+    r.setViewport(0, 0, width / r.getPixelRatio(), height / r.getPixelRatio());
     r.clear();
     const shadowDirty = r.shadowMap.needsUpdate;
     r.render(fitting, lens);
     r.shadowMap.needsUpdate = shadowDirty;
     const ctx = target.getContext('2d');
-    ctx.clearRect(0,0,target.width,target.height);
-    ctx.drawImage(canvas,0,canvas.height-height,width,height,0,0,target.width,target.height);
+    ctx.clearRect(0, 0, target.width, target.height);
+    ctx.drawImage(canvas, 0, canvas.height - height, width, height, 0, 0, target.width, target.height);
     r.setViewport(viewport);
-    fitting.remove(figure,house);
+    fitting.remove(figure, house);
     previewCanvas = null;
   }
   const stride = gait();
@@ -144,10 +175,16 @@ export function init(canvas, labels, events) {
   // Sample the same walkable deck or terrain used for collisions. Express
   // each sole's height in rig space, with a limit for abrupt edges.
   function support(x, z, yaw) {
-    const s = player.scale.y, radius = player.position.length();
-    const c = Math.cos(yaw), d = Math.sin(yaw);
-    probe.set(c * x + d * z, 0, c * z - d * x)
-      .applyQuaternion(player.quaternion).multiplyScalar(s).add(player.position).normalize();
+    const s = player.scale.y,
+      radius = player.position.length();
+    const c = Math.cos(yaw),
+      d = Math.sin(yaw);
+    probe
+      .set(c * x + d * z, 0, c * z - d * x)
+      .applyQuaternion(player.quaternion)
+      .multiplyScalar(s)
+      .add(player.position)
+      .normalize();
     return clamp((R + floor(probe) - radius) / s, -0.105, 0.105);
   }
   const footShadow = new T.Mesh(
@@ -352,10 +389,21 @@ export function init(canvas, labels, events) {
     }
   }
   function zoomBy(v) {
+    if (inspection?.close) {
+      inspection.zoom = clamp(inspection.zoom * v, 0.58, 2.1);
+      need = true;
+      return;
+    }
     zoom = clamp(zoom * v, follow ? 0.7 : 0.78, follow ? 1.49 : 1.86);
   }
   function spin(dx, dy) {
     if (flight || focus !== -1) return;
+    if (inspection?.close) {
+      inspection.yaw -= dx * 0.008;
+      inspection.tilt = clamp(inspection.tilt + dy * 0.005, 0.035, 1.39);
+      need = true;
+      return;
+    }
     if (follow) {
       need = true;
       posing = false;
@@ -410,7 +458,9 @@ export function init(canvas, labels, events) {
     if ((!right && e.button !== 0) || paused || focus !== -1) return;
     canvas.setPointerCapture(e.pointerId);
     contacts.set(e.pointerId, {
-      x: e.clientX, y: e.clientY, rotate: right || e.pointerType !== 'mouse',
+      x: e.clientX,
+      y: e.clientY,
+      rotate: right || e.pointerType !== 'mouse',
     });
     cursor = !right && contacts.size === 1 ? { x: e.clientX, y: e.clientY } : null;
     if (right) {
@@ -578,8 +628,16 @@ export function init(canvas, labels, events) {
     footShadow.position.y = 0.024 - height / player.scale.y;
     footShadow.material.opacity = 0.62 / (1 + height * 3);
     player.quaternion.copy(local).multiply(quat().setFromAxisAngle(X, PI / 2));
-    hero.pose(tm, stride.phase, stride.weight, heading, stride.run,
-      follow && !flight && !jump.height ? support : null, jump.tuck, jump.compression);
+    hero.pose(
+      tm,
+      stride.phase,
+      stride.weight,
+      heading,
+      stride.run,
+      follow && !flight && !jump.height ? support : null,
+      jump.tuck,
+      jump.compression,
+    );
     audio.environment(n, modeMix, night);
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
@@ -588,7 +646,12 @@ export function init(canvas, labels, events) {
       visitDistance = mobile
         ? Math.max(17.5, 6.96 / asp)
         : Math.max(10.65, 7.99 / (asp - clamp(w * 0.405, 366, 456) / h)),
-      dist = mix(12.4, visitDistance, peek) / sZoom;
+      dist =
+        mix(
+          12.4 + (mobile && h <= 700 && asp < 0.78 && !inspection ? 2.6 * composition : 0),
+          visitDistance,
+          peek,
+        ) / sZoom;
     const angle = mix(pitch, 0.68, peek);
     cameraLift = mix(cameraLift, elev * (1 - peek) + lift * 0.36, still.matches ? 1 : 1 - Math.exp(-11 * dt));
     const fov = mix(32, mix(46, 41, peek), k);
@@ -630,15 +693,67 @@ export function init(canvas, labels, events) {
       peek * (mobile ? h * (h < 611 ? 0.3 : 0.228) : 0) +
         h * 0.016 * (1 - k) -
         h * (mobile || h < 520 ? 0.018 : 0.049) * k * (1 - composition) * (1 - peek) +
-        composition * h * (asp < 0.78 ? (h < 700 ? 0.092 : 0.06) : 0) +
-        (celebrating && h < 520 && asp > 1 ? h * .117 : 0),
+        composition * h * (asp < 0.78 ? (h <= 700 ? -0.013 : 0.026) : 0),
       w,
       h,
     );
+    if (inspection && follow) {
+      camera.setViewOffset(w, h, 0, -h * (h < 530 ? 0.13 : 0.072), w, h);
+    }
+    if (inspection && !follow) {
+      // Off-axis framing leaves the panel outside the usable part of the view.
+      const { right, bottom } = events.insets();
+      const width = w - right,
+        height = h - bottom;
+      if (inspection.close) {
+        const { id, yaw, tilt, zoom: lens } = inspection;
+        const center =
+          R +
+          elevation(places[id].n) +
+          (id === 0 && lots[0].reward.parent ? 2.89 : [2.62, 2.52, 2.5, 2.38, 2.67, 2.75][id]);
+        tempCam.set(0, 0, center);
+        camera.fov = 32;
+        const distance =
+          (Math.max(
+            id === 0 && lots[0].reward.parent ? 8.38 : id >= 4 ? 7.88 : 7.33,
+            (5.86 * height) / width,
+          ) *
+            h) /
+          height /
+          (0.5735 * lens);
+        camera.position
+          .set(Math.sin(yaw) * Math.cos(tilt), -Math.cos(yaw) * Math.cos(tilt), Math.sin(tilt))
+          .multiplyScalar(distance)
+          .add(tempCam);
+        camera.up.set(0, 0, 1);
+        camera.lookAt(tempCam);
+      } else {
+        camera.position.z =
+          R / Math.sin(Math.atan(((0.67 * Math.min(width, height)) / h) * Math.tan((PI * 16) / 180) * sZoom));
+        camera.lookAt(tempCam);
+      }
+      camera.setViewOffset(w, h, right / 2, bottom / 2, w, h);
+    }
+    if (celebrating) {
+      // Travel with the pulse from the central star, then hold the finished facade
+      // in the unobstructed space above the two skippable actions.
+      const z = celebrating;
+      const d = z.travel;
+      const height = Math.max(138, h - events.prizeHeight());
+      camera.fov = 34;
+      tempCam.set(0, -3.29 * (1 - d), R + mix(0.55, z.top, d));
+      const angle = mix(1.17, 0.35, d);
+      const distance = (Math.max(8.67, (6.42 * height) / w) * h) / height / 0.611;
+      camera.position.set(0.13, -Math.cos(angle), Math.sin(angle)).multiplyScalar(distance).add(tempCam);
+      camera.up.set(0, 0, 1);
+      camera.lookAt(tempCam);
+      camera.setViewOffset(w, h, 0, (h - height) * 0.5, w, h);
+    }
     camera.updateMatrixWorld();
     // Let distant vegetation fade into the sky without fogging the globe
     // in overview or washing out the portfolio when opening a project.
     scene.fog.near = camera.position.distanceTo(tempCam) + 2.35 + 10 * (1 - k) + 4 * peek;
+    if (inspection?.close) scene.fog.near = camera.position.distanceTo(tempCam) + 1.4;
     scene.fog.far = scene.fog.near + 8.5;
     outline.visible = follow && !flight && focus < 0 && k > 0.9;
     threshold.visible = outline.visible && ready(near);
@@ -665,7 +780,7 @@ export function init(canvas, labels, events) {
       el.hidden = false;
       let top = normal
           .clone()
-          .multiplyScalar(R + (ready(i) ? 3.33 : 1.91))
+          .multiplyScalar(R + (ready(i) ? [0, 3.33, 3.44, 4.31, 4.88, 5.34][lots[i].level] : 1.91))
           .project(camera),
         center = normal
           .clone()
@@ -693,8 +808,8 @@ export function init(canvas, labels, events) {
         } else
           cy = clamp(
             cy + (lower ? 1 : -1) * Math.min(40, 0.078 * w),
-            93,
-            h - (w < 630 ? (h <= 680 ? 224 : 255) : 96),
+            w < 520 ? 137 : 93,
+            h - (w < 630 ? (h <= 680 ? 236 : 255) : 96),
           );
       }
       if (!follow && !narrow && Math.abs(top.x) > 0.25 && Math.abs(center.y) > 0.25 && w > 890) {
@@ -765,50 +880,126 @@ export function init(canvas, labels, events) {
     arrival = animate && !still.matches ? stamp() : null;
     paused = covered = false;
   }
-  function celebrate(i, grow) {
+  function inspect(id, how) {
+    const saved = inspection?.saved ?? bookmark();
+    if (how === 'exit') {
+      inspection = null;
+      arrive(saved, false);
+      return;
+    }
+    inspection = { saved, id, close: how === 'close', yaw: 0.245, tilt: 0.237, zoom: 1 };
+    if (how === 'walk') {
+      const target = entrance(id);
+      arrive(
+        {
+          actor: target,
+          view: target,
+          follow: true,
+          posing: true,
+          zoom: portraitZoom(),
+          pitch: 0.655,
+          near: id,
+          aspect: asp,
+        },
+        false,
+      );
+    } else {
+      const facing = inspection.close ? look(places[id].n, front.clone().negate()) : quat();
+      arrive({ actor: quat(), view: facing }, false);
+    }
+  }
+  function avoidBuild() {
+    if (!follow) return;
+    auto = null;
+    const pos = front.clone().applyQuaternion(actor.clone().invert());
+    if (nav.free(pos)) return;
+    const i = lots.findIndex((l) => pos.distanceTo(l.solid.n) * R < l.solid.size + 0.18);
+    if (i >= 0) inspect(i, 'walk');
+  }
+  function celebrate(i, grow, upgrade = false) {
     const saved = bookmark();
     // A student might be standing on the very plot about to grow.
     const n = front.clone().applyQuaternion(saved.actor.clone().invert());
-    if (grow && n.distanceTo(places[i].n)*R < 2.065) {
+    if (grow && n.distanceTo(places[i].n) * R < lots[i].solid.size + 0.18) {
       saved.actor = entrance(i);
       if (saved.follow) {
         saved.view = saved.actor.clone();
         saved.near = i;
       }
     }
-    const target = entrance(i);
-    arrive({ actor: target, view: target, follow: true, posing: true, zoom: portraitZoom(),
-      pitch: .61, near: -1, aspect: asp }, false);
-    celebrating = true;
+    const target = look(places[i].n, front.clone().negate());
+    arrive({ actor: entrance(i), view: target }, false);
+    celebrating = { travel: 1, top: lots[i].level >= 4 ? 2.77 : 2.08 };
     paused = true;
     const node = grow ? lots[i].structure : lots[i].reward;
-    if (!still.matches) {
-      sites[i].add(dust);
-      reveal = { start: stamp(), node };
+    player.visible = false;
+    // Keep the doorway still during an upgrade. Only the upper structure
+    // unfolds. Capture original coordinates for exact restoration on skip.
+    const areas = [];
+    if (upgrade && !still.matches) {
+      for (const obj of node.children) {
+        const pos = obj.geometry?.attributes.position;
+        if (pos) areas.push([pos, pos.array.slice()]);
+      }
     }
-    return () => {
+    const finish = () => {
+      for (const [pos, orig] of areas) {
+        pos.array.set(orig);
+        pos.needsUpdate = true;
+      }
+      for (const m of node.children) m.visible = true;
+      effects.facade(i, true);
       node.scale.setScalar(1);
+      pulse.visible = false;
       dust.removeFromParent();
       reveal = null;
+      need = true;
+    };
+    if (!still.matches) {
+      sites[i].add(dust);
+      reveal = { start: stamp(), node, areas, upgrade, finish, i };
+      effects.facade(i, false);
+    }
+    return () => {
+      finish();
       celebrating = false;
+      player.visible = true;
       arrive(saved, false);
     };
   }
   function construction(tm) {
-    const t = still.matches ? 1 : clamp((tm-reveal.start)/1.55,0,1);
-    const rise = ease(Math.min(1,t*1.52));
-    const width = .77 + .23*rise;
-    reveal.node.scale.set(width,.025+.975*rise,width);
-    dust.position.y = t*1.06-.72;
-    dust.rotation.y = .49*t;
-    dust.children.forEach((s,j) => {
-      const u = clamp((t-(j%4)*.06)*1.24,0,1);
-      s.scale.setScalar(Math.sin(PI*u));
-    });
-    if (t===1) {
-      dust.removeFromParent();
-      reveal = null;
+    const { node, areas, upgrade, finish, i } = reveal;
+    const t = still.matches ? 1 : clamp((tm - reveal.start) / 2.12, 0, 1);
+    celebrating.travel = ease(clamp((t - 0.135) / 0.332, 0, 1));
+    pulse.visible = t < 0.436;
+    if (pulse.visible)
+      pulse.children.forEach((s, j) => {
+        const u = clamp((t - j * 0.013) / 0.315, 0, 1),
+          n = paths[i](u);
+        s.position.copy(n).multiplyScalar(R + elevation(n) + 0.317);
+      });
+    const rise = ease(clamp((t - 0.279) / 0.455, 0, 1));
+    if (upgrade) {
+      for (const [pos, orig] of areas) {
+        for (let j = 1; j < orig.length; j += 3)
+          if (orig[j] > 1.91) pos.array[j] = 1.91 + (orig[j] - 1.91) * rise;
+        pos.needsUpdate = true;
+      }
+    } else {
+      const width = 0.77 + 0.23 * rise;
+      node.scale.set(width, 0.025 + 0.975 * rise, width);
     }
+    for (const obj of node.children) {
+      if (obj.isGroup || obj.material?.isMeshBasicMaterial) obj.visible = rise > 0.89;
+    }
+    if (rise > 0.89) effects.facade(i, true);
+    dust.position.y = t * 1.25 - 0.71;
+    dust.rotation.y = 0.49 * t;
+    dust.children.forEach((s, j) => {
+      const u = clamp((t - 0.458 - (j % 4) * 0.047) * 2.5, 0, 1);
+      s.scale.setScalar(Math.sin(PI * u));
+    });
+    if (t === 1) finish();
     need = true;
   }
   const lastView = quat(),
@@ -909,11 +1100,13 @@ export function init(canvas, labels, events) {
       lastProjection.copy(camera.projectionMatrix);
     }
   }
-  apply(events.profile, events.amount, events.theme);
+  apply(events.profile, events.levels, events.theme);
   frame();
   return {
     apply,
     celebrate,
+    inspect,
+    avoidBuild,
     bookmark,
     arrive,
     cover(value) {

@@ -73,7 +73,7 @@ export function createAtlas({ owner, select, close, travel }) {
     };
     dialog.querySelectorAll('[data-world]').forEach((btn) => (btn.onclick = () => select(btn.dataset.world)));
   }
-  let flying = false;
+  let flying = false, draw = 0;
   dialog.oncancel = (e) => {
     e.preventDefault();
     if (!flying) close(!get('.previewLayer').hidden);
@@ -89,9 +89,14 @@ export function createAtlas({ owner, select, close, travel }) {
     layer.hidden = !selected;
     map.home.name = owner.name || 'Путешественник';
     map.home.title = owner.planet || 'Моя планета';
-    images.home = mapFor(owner);
+    const request = ++draw;
     const own = get('[data-world=home]');
-    own.querySelector('img').src = images.home;
+    mapFor(owner).then(src=>{
+      if (draw!==request)return;
+      images.home=src;
+      own.querySelector('img').src=src;
+      if(selected==='home')get('.portrait').src=src;
+    });
     own.querySelector('strong').textContent = map.home.title;
     own.querySelector('small').innerHTML = feature(map.home);
     dialog.querySelectorAll('[data-world]').forEach((btn) => {
@@ -109,7 +114,7 @@ export function createAtlas({ owner, select, close, travel }) {
     }
     dialog.dataset.selected = selected;
     const place = map[selected];
-    get('.portrait').src = images[selected];
+    if(images[selected])get('.portrait').src = images[selected];
     get('#previewName').textContent =
       place.title + ' · ' + (selected === 'home' ? 'Своя планета' : 'Демо-планета');
     get('.previewLayer h3').textContent = place.name;

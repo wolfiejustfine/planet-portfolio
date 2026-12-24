@@ -1,3 +1,4 @@
+import { levelsFor } from './evolution.js';
 export const actions = [
   'Назови планету и выбери образ героя, чтобы построить Игровой центр.',
   'Найди числа от 1 до 9, чтобы построить Лабораторию.',
@@ -8,7 +9,7 @@ export const actions = [
   'Все шесть заданий готовы. Можно вернуться к любой работе!',
 ];
 export function nextAction(d) {
-  if (!d.legacy || d.done >= 5) return actions[d.done];
+  if (d.done >= 5 || !levelsFor(d)[d.done + 1]) return actions[d.done];
   return [
     'Назови планету и выбери образ героя в Доме автора.',
     'Найди все числа от 1 до 9 в Игровом центре.',
@@ -37,7 +38,7 @@ export const prizes = [
 export const hairColors = ['#612619', '#241e3d', '#ed7231', '#ffd477', '#8655d8', '#2778bc'];
 export const shirts = ['#f34b2b', '#5C93D6', '#9660da', '#16b59e', '#e84e95', '#ffbc21'];
 export const roofs = ['#ff7542', '#4986d9', '#9366de', '#15bbac', '#ec5276'];
-export const built = (d) => (d.legacy ? 6 : Math.min(d.done + 1, 6));
+export const built = (d) => levelsFor(d).filter(Boolean).length;
 export const prizeMask = (done) => (1 << Math.min(done, 5)) - 1;
 export function complete(d, i) {
   if (d.done !== i || i >= 6 || (i === 0 && (!d.name || !d.planet))) return false;
@@ -49,17 +50,75 @@ export function validLink(str) {
   if (typeof str !== 'string' || str.length > 4800) return '';
   try {
     const url = new URL(str);
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+    return url.href.length <= 4800 &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : '';
   } catch {
     return '';
   }
 }
 const index = (n, length) => (Number.isInteger(n) && n >= 0 && n < length ? n : 0);
 const text = (s, n) => (typeof s === 'string' ? Array.from(s.trim()).slice(0, n).join('') : '');
+const normalize = (title) => title.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+export function record(d, i, { title, skill, link = '' }, id) {
+  const list = d.projects[i];
+  const row = { title: text(title, 80), skill: text(skill, 240), link: validLink(link.trim()) };
+  if (!row.title || !row.skill) throw Error('Заполни название и расскажи, чему научился.');
+  if (link.trim() && !row.link)
+    throw Error('Укажи адрес с http:// или https:// без пароля или оставь поле пустым.');
+  const at = id ? list.findIndex((p) => p.id === id) : -1;
+  if (id && at === -1) throw Error('Не удалось найти работу.');
+  if (
+    list.some(
+      (p, j) =>
+        j !== at && (normalize(p.title) === normalize(row.title) || (row.link && row.link === p.link)),
+    )
+  )
+    throw Error('Такая работа уже есть. Измени её в списке или добавь другую.');
+  row.id = id || crypto.randomUUID();
+  if (id) list[at] = row;
+  else list.push(row);
+  return row.id;
+}
+function projects(raw) {
+  const ids = new Set();
+  const fail = () => {
+    throw Error('Не удалось прочитать проекты');
+  };
+  if (!Array.isArray(raw) || raw.length !== 6) fail();
+  return Array.from(raw, (list) => {
+    if (!Array.isArray(list)) fail();
+    const names = new Set(),
+      links = new Set();
+    return Array.from(list, (p) => {
+      const title = text(p?.title, 80),
+        skill = text(p?.skill, 240),
+        link = validLink(p?.link);
+      const name = normalize(title);
+      if (
+        !title ||
+        !skill ||
+        typeof p.id !== 'string' ||
+        !/^[\w-]{1,80}$/.test(p.id) ||
+        ids.has(p.id) ||
+        names.has(name) ||
+        (p.link && (!link || links.has(link)))
+      )
+        fail();
+      ids.add(p.id);
+      names.add(name);
+      links.add(link);
+      return { title, skill, link, id: p.id };
+    });
+  });
+}
 export function decode(raw = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Формат данных');
-  const prior = raw.version === undefined && typeof raw.name === 'string';
-  if (!prior && Object.keys(raw).length && (raw.version !== 2 || index(raw.done, 7) !== raw.done))
+  const prior = (raw.version === undefined || raw.version === 1) && typeof raw.name === 'string';
+  if (!prior && Object.keys(raw).length && (![2, 3].includes(raw.version) || index(raw.done, 7) !== raw.done))
     throw Error('Неизвестная версия или неверный этап');
   const done = prior ? 0 : (raw.done ?? 0);
   const links = {};
@@ -68,7 +127,8 @@ export function decode(raw = {}) {
     if (link) links[i] = link;
   }
   return {
-    version: 2,
+    version: 3,
+    projects: raw.version === 3 ? projects(raw.projects) : Array.from({ length: 6 }, () => []),
     done,
     legacy: prior || raw.legacy === true,
     name: text(raw.name, 28),
@@ -112,7 +172,8 @@ export function loadCourse(content) {
     embedded = {};
   }
   const id = embedded.copyID || 'demo';
-  let key = 'planet.course.v2.' + id;
+  const key = 'planet.course.v3.' + id,
+    previous = 'planet.course.v2.' + id;
   function read(k, fallback) {
     if (disabled) return fallback;
     let str;
@@ -133,11 +194,11 @@ export function loadCourse(content) {
       return fallback;
     }
   }
-  original = read(key, null) ?? read('planet.course.v1.' + id, decode(embedded));
+  original = read(key, null) ?? read(previous, null) ?? read('planet.course.v1.' + id, decode(embedded));
   // The original file and old key stay untouched. Each export starts its own pair of slots.
   const second = original.legacy && new URL(location.href).searchParams.get('course') === 'new';
-  if (second) key += '.new';
-  const data = second ? read(key, decode()) : original;
+  const slot = key + (second ? '.new' : '');
+  const data = second ? (read(slot, null) ?? read(previous + '.new', decode())) : original;
   const alternative = new URL(location.href);
   alternative.hash = '';
   if (second) alternative.searchParams.delete('course');
@@ -151,7 +212,7 @@ export function loadCourse(content) {
     save() {
       if (!disabled) {
         try {
-          localStorage.setItem(key, JSON.stringify(data));
+          localStorage.setItem(slot, JSON.stringify(data));
           return true;
         } catch {
           warn();

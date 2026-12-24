@@ -24,7 +24,7 @@ async function capture(browser, source, baseline) {
   const tap = (sel) => p.locator(sel).first().tap(),
     resize = (width, height) => p.setViewportSize({ width, height });
   if (!baseline && match) await p.addInitScript(snapshot => {
-    localStorage.setItem('planet.course.v2.demo', JSON.stringify(snapshot));
+    localStorage.setItem('planet.course.v3.demo', JSON.stringify(snapshot));
   }, match);
   await p.goto(pathToFileURL(path.resolve(source)).href);
   await p.evaluate(() => document.fonts.ready);

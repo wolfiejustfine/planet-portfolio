@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
       if (m.type() === 'error') errors.push(m.text().slice(0, 250));
     });
     await page.context().setOffline(true);
-    await require('./fixture.cjs')(page);
+    await require('./fixture.cjs')(page,Number(process.argv[2]||0));
     await page.goto(pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href);
     assert.equal(await page.locator('#flat').count(), 0, 'WebGL 2 unavailable');
     const press = (key) => page.keyboard.press(key);
@@ -52,8 +52,15 @@ const assert = require('node:assert/strict');
       await press('e');
       await check(id);
       // The camera is centred on the path. Exercise roof, sign and door at all six venues.
+      // Both the cinema and gallery at level 2 have an open gap between their roofs.
+      const twin=(i===3||i===5) && +process.argv[2]===2;
+      if(twin){
+        await page.mouse.move(683,278);
+        await settled();
+        assert.equal(await page.locator('.marker.hot').count(),0,'No invisible bridge between roofs');
+      }
       for (const [x, y] of [
-        [683, 278],
+        ...(twin ? [[627,278],[735,278]] : [[683,278]]),
         [683, 338],
         [683, 406],
       ]) {

@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const file = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '../dist/index.html'))).href;
 const out = process.argv[3];
-const key = 'planet.course.v2.demo';
+const key = 'planet.course.v3.demo';
 
 (async () => {
   const b = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'], headless: true });

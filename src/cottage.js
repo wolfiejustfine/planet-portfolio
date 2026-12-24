@@ -21,8 +21,8 @@ const cream = '#fff2ca',
   slate = '#234059',
   beam = '#884431',
   dark = '#693632',
-  jade = '#13968d',
-  r = dice(927);
+  jade = '#13968d';
+let r;
 const nameMap = paint(768, 160, () => {});
 const nameInk = special(new T.MeshBasicMaterial({ map: nameMap, alphaTest: 0.36 }), false);
 export function signName(name) {
@@ -156,7 +156,9 @@ function roof(p) {
     c.rotation.x = PI / 2;
   }
 }
-export function home(p) {
+export function home(p, level) {
+  r = dice(927);
+  const attic = group(p,0,level >= 3 ? 1.02 : 0,0);
   cyl(p, stone('#ac6a44'), 0, -0.132, 0, 1.769, 1.744, 0.269, 48);
   cyl(p, stone('#f7cf8e'), 0, 0.008, 0, 1.751, 1.777, 0.077, 48);
   for (let i = 0; i < 28; i++) {
@@ -179,7 +181,7 @@ export function home(p) {
   box(p, stone('#bf7755'), 0, 0.217, 0, 2.658, 0.351, 1.895, 0.049);
   box(p, '#ffcf83', 0, 0.995, 0, 2.524, 1.363, 1.809, 0.037);
   let wall = solid(
-    p,
+    attic,
     stone('#ffda93'),
     [
       [-1.326, 0],
@@ -195,13 +197,13 @@ export function home(p) {
   for (const s of [-1, 1]) {
     for (const z of [-0.9, 0.9]) box(p, post(beam), s * 1.249, 1.02, z, 0.116, 1.488, 0.137, 0.016);
     for (const y of [0.355, 1.641]) box(p, cedar('#b05932'), 0, y, s * 0.924, 2.67, 0.121, 0.092, 0.02);
-    const g = group(p, s * 0.902, 1.894, 0.967);
+    const g = group(attic, s * 0.902, 1.894, 0.967);
     box(g, cedar(beam), 0, 0, 0, 0.818, 0.081, 0.084, 0.013).rotation.z = -s * 0.676;
     windowFrame(p, s * 0.878);
     const side = group(p, s * 1.263, 0, 0);
     side.rotation.y = (s * PI) / 2;
     windowFrame(group(side, 0, 0, -0.943), 0);
-    planter(p, s * 0.898, 0.322, 1.137, 0.638);
+    if (level===1 || s>0) planter(p, s * 0.898, 0.322, 1.137, 0.638);
     for (let j = 0; j < 4; j++) {
       let b = group(p, s * (1.482 + 0.216 * j), -0.133 - j * 0.062, 0.57 - 0.117 * j);
       box(b, post('#fff1bc'), 0, 0.267, 0, 0.131, 0.587, 0.093, 0.027);
@@ -211,8 +213,8 @@ export function home(p) {
           rod(b, cedar('#e3ab6d'), [0, y, -0.066], [0.216 * s, y - 0.062, -0.183], 0.037, 6);
     }
   }
-  chimney(p);
-  roof(p);
+  chimney(attic);
+  roof(attic);
   box(p, post(dark), 0, 0.827, 0.994, 0.871, 1.292, 0.191, 0.08);
   box(p, post('#127068'), 0, 0.818, 1.064, 0.727, 1.228, 0.134, 0.053);
   for (let i = 0; i < 6; i++)
@@ -224,17 +226,18 @@ export function home(p) {
   star(p, cream, 0, 1.093, 1.226, 0.112);
   box(p, beam, 0.243, 0.661, 1.192, 0.093, 0.206, 0.051, 0.023);
   ball(p, gold, 0.247, 0.695, 1.237, 0.061);
-  badge(p, beam, 0, 2.121, 0.973, 0.35, 0.131);
-  badge(p, glass, 0, 2.121, 1.053, 0.29, 0.036);
-  hoop(p, cream, 0, 2.121, 1.087, 0.303, 0.045);
-  box(p, cream, 0, 2.121, 1.103, 0.046, 0.576, 0.043);
-  box(p, cream, 0, 2.121, 1.107, 0.561, 0.044, 0.042);
-  box(p, cedar('#e19148'), 0, 1.594, 1.084, 1.448, 0.354, 0.144, 0.053);
-  box(p, cedar('#8b4930'), 0, 1.594, 1.151, 1.368, 0.294, 0.071, 0.036);
-  mesh(p, new T.PlaneGeometry(1.256, 0.259), nameInk, 0, 1.594, 1.19);
-  for (let s of [-1, 1]) ball(p, gold, s * 0.641, 1.59, 1.197, 0.025);
-  mail(p);
-  const pole = group(p, -0.499, 2.493, -0.59);
+  badge(attic, beam, 0, 2.121, 0.973, 0.35, 0.131);
+  badge(attic, glass, 0, 2.121, 1.053, 0.29, 0.036);
+  hoop(attic, cream, 0, 2.121, 1.087, 0.303, 0.045);
+  box(attic, cream, 0, 2.121, 1.103, 0.046, 0.576, 0.043);
+  box(attic, cream, 0, 2.121, 1.107, 0.561, 0.044, 0.042);
+  const sign = group(p,0,level>1 ? .018 : 0,level>1 ? .627 : 0);
+  box(sign, cedar('#e19148'), 0, 1.594, 1.084, 1.448, 0.354, 0.144, 0.053);
+  box(sign, cedar('#8b4930'), 0, 1.594, 1.151, 1.368, 0.294, 0.071, 0.036);
+  mesh(sign, new T.PlaneGeometry(1.256, 0.259), nameInk, 0, 1.594, 1.19);
+  for (let s of [-1, 1]) ball(sign, gold, s * 0.641, 1.59, 1.197, 0.025);
+  if (level<=3) mail(p);
+  const pole = group(attic, -0.499, 2.493, -0.59);
   rod(pole, cream, [0, 0, 0], [0, 0.986, 0], 0.024);
   ball(pole, gold, 0, 1, 0, 0.061);
   solid(

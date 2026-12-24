@@ -43,3 +43,35 @@ obstacle.size = 1.885;
 nav.refresh();
 assert(!nav.free(edge));
 console.log('OK · order, one reward per module, copies, old data, bounds, links, rebuilt collision');
+
+import { levelsFor, mastery, catalogue } from '../src/evolution.js';
+import { record } from '../src/course.js';
+assert.deepEqual(
+  catalogue.map((row) => row.length),
+  [5, 5, 5, 5, 5, 5],
+);
+const fresh = decode({ version: 2, done: 0, name: 'Ученик', planet: 'Мир' });
+assert.deepEqual(levelsFor(fresh), [1, 0, 0, 0, 0, 0]);
+const first = record(fresh, 3, { title: 'Ролик', skill: 'Монтаж' });
+assert.equal(mastery(fresh, 3), 1);
+assert.deepEqual(levelsFor(fresh), [1, 0, 0, 1, 0, 0]);
+assert.throws(() => record(fresh, 3, { title: ' ролик ', skill: 'Дубль' }));
+assert.equal(record(fresh, 3, { title: 'Новый заголовок', skill: 'Монтаж' }, first), first);
+assert.throws(() => record(fresh, 2, { title: 'Нет', skill: 'Тест', link: 'data:,0' }));
+const override = [5, 4, 0, 1, 2, 3];
+assert.deepEqual(levelsFor(fresh, override), override);
+assert.deepEqual(levelsFor(fresh, override, true), [1, 1, 1, 1, 1, 1]);
+assert.deepEqual(levelsFor(portable(fresh)), [1, 0, 0, 1, 0, 0]);
+for (const i of [3, 0, 2, 5, 4, 1]) {
+  for (let n = 0; n < 7; n++) {
+    record(fresh, i, { title: 'Проект ' + n, skill: 'Навык ' + i });
+    assert.equal(levelsFor(fresh)[i], Math.min(5, n + (i === 3 ? 2 : 1)));
+    assert.deepEqual(decode(portable(fresh)), fresh);
+  }
+}
+for (let i = 0; i < 6; i++) assert(complete(fresh, i));
+assert.deepEqual(levelsFor(fresh), [5, 5, 5, 5, 5, 5]);
+const corrupt = portable(fresh);
+corrupt.projects[3].push(corrupt.projects[3][0]);
+assert.throws(() => decode(corrupt));
+console.log('OK · independent projects, stable edits, deduplication, cap, 30 levels, migration and export');

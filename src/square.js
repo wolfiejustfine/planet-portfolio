@@ -299,9 +299,10 @@ export function lighting(world, sites, lamps) {
     smoke.add(b);
     return b;
   });
-  let night = false;
+  let night = false, chimneyHeight = 0;
   groupLights.visible = false;
   return {
+    chimney(y) { chimneyHeight = y; },
     facade(i, show) { if (i) facades[i].visible = show; },
     night(v) {
       night = groupLights.visible = v;
@@ -316,7 +317,7 @@ export function lighting(world, sites, lamps) {
       if (!smoke.visible) return;
       puffs.forEach((s, i) => {
         const u = (i / 5 + time * 0.221) % 1;
-        s.position.set(0.857 + u * u * 0.62 + 0.07 * Math.sin(u * 11 + time), 2.906 + 1.452 * u, -0.418);
+        s.position.set(0.857 + u * u * 0.62 + 0.07 * Math.sin(u * 11 + time), 2.906 + chimneyHeight + 1.452 * u, -0.418);
         s.scale.setScalar(0.338 + 0.736 * u);
         s.material.opacity = (night ? 0.37 : 0.8) * (1 - u) * Math.min(u * 10, 1);
       });

@@ -122,16 +122,17 @@ function observe() {
 }
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio'] });
-  const results = { browser: browser.version(), config, runs: [] };
+  const results = { levels: [5,5,5,5,5,5], done:6, decor:31, browser: browser.version(), config, runs: [] };
   try {
     for (let i = 0; i < runs; i++)
       for (const j of i % 2 === 0 ? [...files.keys()] : [...files.keys()].reverse()) {
         const page = await browser.newPage(config);
         await page.context().setOffline(true);
         await page.addInitScript(observe);
-        await require('./fixture.cjs')(page);
+        await require('./fixture.cjs')(page,5);
         await page.goto(pathToFileURL(path.resolve(files[j])).href);
         assert.equal(await page.locator('#flat').count(), 0);
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage['planet.course.v3.demo']).projects.map(list=>list.length)),results.levels);
         const tap = (sel) => page.locator(sel).tap();
         async function collect(n) {
           return await page.evaluate(async (n) => {

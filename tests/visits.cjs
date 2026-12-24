@@ -99,7 +99,7 @@ function observe() {
     await p.evaluate(() => document.fonts.ready);
     const tap = (s) => p.locator(s).first().tap();
     const wait = (t) => p.waitForTimeout(t);
-    const saved = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), 'planet.course.v2.demo');
+    const saved = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), 'planet.course.v3.demo');
     const hash = () => new URL(p.url()).hash;
     const ready = async (key) => {
       await p.waitForFunction(

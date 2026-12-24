@@ -123,7 +123,7 @@ const assert = require('node:assert/strict');
       await tap('.xclose');
     }
     assert.equal(await p.locator('#seen').textContent(), 'Задания 6/6 · Здания 6/6');
-    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['planet.course.v2.demo']).seen), [0,1,2,3,4,5]);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['planet.course.v3.demo']).seen), [0,1,2,3,4,5]);
     console.log('Six modules, game, palette, night, playback, slides, progress OK');
     await wait(750);
     const previous = await draws();

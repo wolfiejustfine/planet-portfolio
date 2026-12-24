@@ -1,7 +1,7 @@
 import { plot, ornament } from './plots.js';
 import { paintHouse } from './identity.js';
 import { spatialView } from './visibility.js';
-import { lightFacade } from './signs.js';
+
 import { tree, meadowDetails } from './orchard.js';
 import { stone } from './paint.js';
 import { causeway, lighting, square, lamp, furniture } from './square.js';
@@ -22,7 +22,7 @@ import {
   bake,
   ball,
 } from './shapes.js';
-import { models } from './buildings.js';
+import { model } from './buildings.js';
 
 import { land, trails, turf, onTrail } from './hills.js';
 import { anchors, at, height, chart, bank, deck } from './terrain.js';
@@ -159,13 +159,9 @@ export function makeWorld(world) {
   for (let item of places) {
     const n = item.n;
     const s = ground(world, n);
-    models[item.id](s);
-    bake(s);
-    if (item.id) lightFacade(s);
     sites.push(s);
     s.userData.site = item.id;
-    const structure = group();
-    structure.add(...s.children.slice());
+
     const plan = group();
     if (item.id) plot(plan, item.id);
     const solid = { n, size: 1.885 };
@@ -175,7 +171,7 @@ export function makeWorld(world) {
     footprint.under(n, 2.63, 2.63, 0.042);
     footprint.submit();
     const reward = ornament(group(), item.id);
-    lots.push({ structure, plan, reward, solid, shade });
+    lots.push({ plan, reward, solid, shade, level: -1 });
     const side = n.clone().cross(front).normalize();
     const path = (t) =>
       arc(front, n, t)
@@ -359,26 +355,36 @@ export function makeWorld(world) {
   bake(garden);
   shadow.submit();
   const effects = lighting(world, sites, lamps);
-  const paint = paintHouse(lots[0].structure);
-  // Keep the roots stable for picking, signs and night lights. Detach unused
-  // meshes since Raycaster also intersects hidden children.
-  function develop(count, profile) {
-    paint(profile);
+  // Roots, plans and awards outlive their buildings. Detach retired geometry
+  // before releasing it, since Raycaster also tests hidden descendants.
+  function develop(levels, profile) {
+    let changed = false;
     lots.forEach((lot, i) => {
-      const open = i < count;
-      const active = open ? lot.structure : lot.plan;
-      if (lot.active !== active) {
+      const level = levels[i];
+      if (lot.level !== level) {
+        changed = true;
         lot.active?.removeFromParent();
-        sites[i].add(active);
-        lot.active = active;
-        lot.solid.size = open ? 1.885 : .91;
-        lot.shade.visible = open;
-        effects.facade(i, open);
+        lot.model?.dispose();
+        lot.level = level;
+        lot.model = level ? model(i, level) : null;
+        lot.structure = lot.model?.root;
+        lot.active = lot.structure || lot.plan;
+        sites[i].add(lot.active);
+        lot.solid.size = level ? (level >= 4 ? 1.965 : 1.885) : 0.91;
+        lot.shade.visible = !!level;
+        effects.facade(i, !!level);
+        if (!i) {
+          lot.paint = paintHouse(lot.structure);
+          lot.reward.position.y = [0, 3.54, 3.54, 4.76, 4.87, 5.55][level];
+          effects.chimney(level >= 3 ? 1.02 : 0);
+        }
       }
-      const show = open && (i ? !!(profile.decor & (1 << (i-1))) : profile.done === 6);
-      if (show && lot.reward.parent !== sites[i]) sites[i].add(lot.reward);
-      if (!show && lot.reward.parent) lot.reward.removeFromParent();
+      lot.paint?.(profile);
+      const show = level && (i ? !!(profile.decor & (1 << (i - 1))) : profile.done === 6);
+      if (show && !lot.reward.parent) sites[i].add(lot.reward);
+      if (!show) lot.reward.removeFromParent();
     });
+    return changed;
   }
   const localMeshes = [...garden.children, ...trees.children, ...fixed.children, ...world.children];
   const selectVisible = spatialView(world, localMeshes, terrain, water.water);
@@ -407,9 +413,9 @@ export function makeWorld(world) {
           b = orig[j + 2];
         if (g <= r * 1.12 || g <= b * 1.05) continue;
         if (theme === 'lilac') {
-          dst[j] = g*.68 + r*.21;
-          dst[j+1] = g*.39 + b*.31;
-          dst[j+2] = Math.min(1, g*1.24+.085);
+          dst[j] = g * 0.68 + r * 0.21;
+          dst[j + 1] = g * 0.39 + b * 0.31;
+          dst[j + 2] = Math.min(1, g * 1.24 + 0.085);
           continue;
         }
         dst[j] = frost ? g * g * 0.74 + r * 0.21 : Math.min(1, g * 2.15 + 0.09);
@@ -421,6 +427,7 @@ export function makeWorld(world) {
   }
   return {
     sites,
+    paths,
     lots,
     develop,
     foliage,
@@ -432,6 +439,7 @@ export function makeWorld(world) {
     pickDeck: bridge.pickDeck,
     waterSurface: water.water,
     season(t, night, camera, near) {
+      for (const lot of lots) lot.model?.animate(t, night);
       selectVisible(camera);
       bridge.tick(t, night);
       water.tick(t, night, camera);

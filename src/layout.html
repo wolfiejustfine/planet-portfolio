@@ -40,6 +40,23 @@
  <button id="help" class="glass round" title="Управление" aria-label="Управление" data-icon="help"></button>
  </nav>
  <button id="progress" class="glass"><span class="star" data-icon="star"></span><b id="goal"></b><span id="seen"></span><span class="trail"></span><span class="go" data-icon="next"></span></button>
+ <div id="growthActions">
+  <button class="primary" id="inspect" title="Посмотреть здания" aria-label="Посмотреть здания" data-icon="home">Посмотреть здания</button>
+  <button class="glass" id="projects" title="Мои проекты" aria-label="Мои проекты" data-icon="edit">Мои проекты</button>
+ </div>
+ <section hidden id="inspection" class="glass" aria-label="Просмотр зданий">
+  <div class="inspectHead"><strong>Просмотр зданий</strong><button id="walkLight"></button><button id="leaveInspection" data-icon="close">Выйти</button></div>
+  <div class="which"><span></span><select id="buildingList" aria-label="Выбери здание"></select><button id="lightPreview"></button></div>
+  <div class="levelInfo" aria-live="polite"><b></b><small></small></div>
+  <div id="levels" role="group" aria-label="Уровень здания">
+   <button id="lower" data-icon="back" aria-label="Предыдущий уровень"></button>
+   <button data-level="1">1</button><button data-level="2">2</button><button data-level="3">3</button><button data-level="4">4</button><button data-level="5">5</button>
+   <button id="higher" data-icon="next" aria-label="Следующий уровень"></button>
+  </div>
+  <div class="scope"><button id="uniform">Все здания</button><button id="mine">Как у меня</button><button id="emptyLot">Участок</button></div>
+  <div class="views"><button data-view="close">Вблизи</button><button data-view="globe">Планета</button><button data-view="walk">Прогулка</button></div>
+  <small class="inspectHint">Поверни вид правой кнопкой мыши или пальцем. Прогресс сохранится без изменений.</small>
+ </section>
  <div id="notice" role="status" hidden></div>
  <div id="modes" class="glass" role="group" aria-label="Вид">
  <button id="overview" data-icon="globe" aria-pressed="true">Планета</button>

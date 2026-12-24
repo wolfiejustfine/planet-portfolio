@@ -16,19 +16,27 @@ const file = pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href;
       viewport: { width: 980, height: 980 },
     });
     await p.goto(file);
-    for (let done = 0; done <= 6; done++) {
-      await p.evaluate((done) => {
+    for (let level = 0; level <= 5; level++) {
+      await p.evaluate((level) => {
         localStorage.setItem(
-          'planet.course.v2.demo',
+          'planet.course.v3.demo',
           JSON.stringify({
-            version: 2,
-            done,
+            version: 3,
+            done: 0,
+            projects: Array.from({ length: 6 }, (_, i) =>
+              Array.from({ length: level }, (_, j) => ({
+                id: i + '-' + j,
+                title: 'Работа ' + j,
+                skill: 'Пример',
+                link: '',
+              })),
+            ),
             name: 'Автор',
             planet: 'Моя планета',
             decor: 0,
           }),
         );
-      }, done);
+      }, level);
       await p.reload();
       assert.equal(await p.locator('#flat').count(), 0);
       await p.evaluate(() => document.fonts.ready);
@@ -51,9 +59,9 @@ const file = pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href;
           },
           'data:image/png;base64,' + frame.toString('base64'),
         );
-        fs.writeFileSync(path.join(out, light + done + '.webp'), Buffer.from(webp, 'base64'));
+        fs.writeFileSync(path.join(out, light + level + '.webp'), Buffer.from(webp, 'base64'));
       }
-      console.log('2D', done);
+      console.log('2D', level);
     }
   } finally {
     await b.close();

@@ -7,6 +7,7 @@
     "build": "node build.mjs",
     "test": "node tests/landscape.mjs && node tests/geometry.mjs && node tests/gait.mjs && node tests/jump.mjs && node tests/course.mjs",
     "test:course": "node tests/journey.cjs",
+    "test:evolution": "node tests/evolution.cjs",
     "test:construction": "node tests/construction.cjs",
     "test:controls": "node tests/controls.cjs",
     "test:mobile": "node tests/mobile-perf.cjs",
