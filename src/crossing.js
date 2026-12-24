@@ -236,8 +236,9 @@ export function crossing(world, garden, shadow) {
     boat,
     pickDeck,
     tick(t, night) {
-      glints.visible = light.visible = night;
-      light.intensity = night ? 3.62 : 0;
+      glints.visible = light.visible = night > 0.001;
+      haloMat.opacity = 0.84 * night;
+      light.intensity = 3.62 * night;
       boat.position.copy(base).multiplyScalar(1 + 0.0024 * Math.sin(t * 1.78));
       hull.rotation.x = 0.066 * Math.sin(t * 1.97);
       hull.rotation.y = 0.073 * Math.cos(t * 1.18);

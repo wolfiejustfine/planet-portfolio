@@ -1,3 +1,5 @@
+import { sunlight } from './daylight.js';
+import { surfaceLight } from './lighting.js';
 import { weatherTime } from './weather.js';
 import { sunbeams } from './sunbeams.js';
 import { makeShip, spaceport } from './rocket.js';
@@ -291,7 +293,7 @@ export function init(canvas, labels, events) {
     mobile,
     view = quat(),
     actor = quat(),
-    night = false,
+    solar = sunlight(12),
     follow = false,
     focus = -1,
     near = -1;
@@ -341,41 +343,13 @@ export function init(canvas, labels, events) {
   addEventListener('resize', resize);
   resize();
   const shafts = sunbeams(compactGPU);
-  const sunsetSky = document.querySelector('#afterglow');
-  const evening = ['#ffa575', '#ffd7ad', '#a087d0', '#ffba66', '#ff8170', '#ffbeab'].map(
-    (c) => new T.Color(c),
-  );
-  let dusk = 0,
-    targetDusk = 0,
+  const illuminate = surfaceLight(scene, hemi, light, rim, fill, spot, glow, effects);
+  let clock,
     lastWindShadow = 0;
-  function setNight(val, sunset = false) {
-    night = val;
-    targetDusk = Number(sunset);
-    if (val || still.matches) dusk = targetDusk;
-    effects.night(val);
-    illuminate();
-  }
-  function illuminate() {
-    const val = night,
-      k = ease(dusk);
-    sunsetSky.style.opacity = k;
-    scene.fog.color.set(val ? '#46568a' : '#bddffd').lerp(evening[0], k);
-    hemi.color.set(val ? '#acbcff' : '#fff8df').lerp(evening[1], k);
-    hemi.groundColor.set(val ? '#8a6ac0' : '#bbdeff').lerp(evening[2], k);
-    hemi.intensity = val ? (wild ? 1.38 : 1) : 1.59 - 0.31 * k;
-    light.intensity = val ? 1.18 : 2.38 + 1.23 * k;
-    light.position.set(-11 - 5 * k, 15 + 4 * k, 21 - 13 * k);
-    light.color
-      .set(val ? (wild?.region.id === 'magma' ? '#ff8b67' : '#809cff') : '#fff4d7')
-      .lerp(evening[3], k);
-    rim.color.set(val ? '#9c8bff' : '#cff0ff').lerp(evening[4], k);
-    rim.intensity = val ? 2.54 : 1.46 + 1.83 * k;
-    glow.emissiveIntensity = val ? 3 : 0.35 + k;
-    fill.intensity = val ? 0.696 : 1.17 - 0.26 * k;
-    fill.color.set(val ? '#90bfff' : '#ffe6c8').lerp(evening[5], k);
-    spot.position.set(-1.18, -0.61, 12.58);
-    spot.visible = val;
-    spot.intensity = val ? 3.59 : 0;
+  function setClock(next) {
+    clock = next;
+    solar = clock.light;
+    illuminate(solar, wild?.region.id);
     need = true;
   }
   let homeView = null,
@@ -774,7 +748,7 @@ export function init(canvas, labels, events) {
       ),
     );
     dock.idle(atStar, tm, camera);
-    audio.environment(n, modeMix, night);
+    audio.environment(n, modeMix, solar.dark);
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
 
@@ -1145,7 +1119,11 @@ export function init(canvas, labels, events) {
   const invalidate = () => {
     need = true;
   };
-  still.addEventListener('change', invalidate);
+  still.addEventListener('change', () => {
+    // No frames were submitted during the reduced-motion idle period.
+    last = stamp();
+    invalidate();
+  });
   document.fonts.ready.then(invalidate);
   function resetInput() {
     jump.reset();
@@ -1204,13 +1182,10 @@ export function init(canvas, labels, events) {
       } else cabin.draw(r, w, h, tm, { text: 'Навигация', level: 1, thrust: 0.26 });
       return;
     }
-    if (dusk !== targetDusk) {
-      dusk = still.matches ? targetDusk : dusk + clamp(targetDusk - dusk, -dt * 0.83, dt * 0.83);
-      illuminate();
-    }
     if (reveal) construction(tm);
     const idle =
       !need &&
+      !clock?.changing &&
       !sequence &&
       !flight &&
       arrival === null &&
@@ -1228,7 +1203,14 @@ export function init(canvas, labels, events) {
     // to settle after a flight, then stop submitting duplicate GPU work.
     if (idle && !aim && (tm - last < (paused ? 1 / 18 : 1 / 36) || (still.matches && tm - idleSince > 0.3)))
       return;
+    const elapsed = tm - last;
     last = tm;
+    if (clock?.tick(elapsed, paused || !!sequence, still.matches)) {
+      solar = clock.light;
+      illuminate(solar, wild?.region.id);
+      events.timeChanged();
+      if (!clock.changing && (!clock.auto || still.matches)) need = true;
+    }
     const zoomChanging = Math.abs(zoom - sZoom) >= 0.002;
     let reached = false;
     if (sequence) {
@@ -1236,7 +1218,7 @@ export function init(canvas, labels, events) {
       scene.fog.near = camera.position.distanceTo(tempCam) + 4.5;
       scene.fog.far = scene.fog.near + 17;
     } else pose(dt, tm);
-    weatherTime(still.matches ? 0 : tm, night, ease(dusk));
+    weatherTime(still.matches ? 0 : tm, solar.dark, solar.dusk + 0.5 * solar.dawn);
     grass.tick(
       still.matches ? 0 : tm,
       camera,
@@ -1249,10 +1231,11 @@ export function init(canvas, labels, events) {
       weather.tick(t);
     } else {
       effects.tick(tm, modeMix > 0.2, still.matches);
-      season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
+      season(still.matches ? 0 : tm, solar, camera, modeMix > 0.19);
     }
     if (
       need ||
+      clock?.changing ||
       (!still.matches && tm - lastWindShadow > (compactGPU ? 0.19 : 0.115)) ||
       sequence ||
       // Refresh once after zoom settles, using the final visible geometry.
@@ -1281,17 +1264,16 @@ export function init(canvas, labels, events) {
       w,
       h,
       still.matches ? 0 : tm,
-      night,
+      solar,
       camera,
       world.quaternion,
       sequence ? 1 : modeMix,
       dock.orbit,
       wild?.region.id,
-      ease(dusk),
     );
     r.clearDepth();
     r.render(scene, camera);
-    if (!night && !sequence) shafts(r, sunUV, ease(dusk), modeMix, still.matches ? 0 : tm);
+    if (!sequence && solar.sun > 0) shafts(r, sunUV, solar, modeMix, still.matches ? 0 : tm);
     if (sequence) {
       const pilot = dock.pilot;
       audio.flight(pilot);
@@ -1378,7 +1360,7 @@ export function init(canvas, labels, events) {
     focusSite,
     leaveSite,
     zoomBy,
-    setNight,
+    setClock,
     keys,
     get near() {
       return near;

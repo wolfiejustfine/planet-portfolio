@@ -163,7 +163,8 @@ export function spots(p, move, x, y, z) {
     cyl(p, dark, x * s, y, z, 0.19, 0.223, 0.128);
     const head = move(
       (m, t, night) => {
-        m.visible = night;
+        m.visible = night > 0.001;
+        beam.opacity = 0.095 * night;
         m.rotation.z = s * (0.41 + 0.28 * Math.sin(t * 0.79));
       },
       x * s,

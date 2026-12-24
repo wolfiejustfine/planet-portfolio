@@ -177,10 +177,7 @@ export function understory(world, garden, blocked, shadow, obstacles) {
       const a = 2.4 * j,
         k = 0.202 * Math.sqrt(j + 0.3);
       const n = at(x + k * Math.cos(a), y + k * Math.sin(a));
-      if (
-        blocked(n, 0.036) ||
-        obstacles.some((o) => o.n.distanceToSquared(n) * 100 < (o.size + 0.047) ** 2)
-      )
+      if (blocked(n, 0.036) || obstacles.some((o) => o.n.distanceToSquared(n) * 100 < (o.size + 0.047) ** 2))
         continue;
       const s = 0.62 + r() * 0.78;
       origin.copy(n).multiplyScalar(R + height(n) - 0.021);
@@ -300,11 +297,7 @@ function wildlife(world, centers, r) {
   particles.frustumCulled = false;
   motemat.map = softMap();
   world.add(particles);
-  const butterflies = new T.InstancedMesh(
-    new T.SphereGeometry(1, 6, 4),
-    new T.MeshLambertMaterial(),
-    12 * 4,
-  );
+  const butterflies = new T.InstancedMesh(new T.SphereGeometry(1, 6, 4), new T.MeshLambertMaterial(), 12 * 4);
   world.add(butterflies);
   butterflies.frustumCulled = false;
   const tmp = new T.Object3D();
@@ -328,11 +321,11 @@ function wildlife(world, centers, r) {
   }
   const inv = new T.Quaternion();
   return (t, night, camera, near) => {
-    particles.visible = near || night;
-    butterflies.visible = near && !night;
+    particles.visible = near || night > 0.001;
+    butterflies.visible = near && night < 0.999;
     if (particles.visible) {
       inv.copy(world.quaternion).invert().multiply(camera.quaternion);
-      motemat.opacity = night ? 1 : 0.54;
+      motemat.opacity = near ? 0.54 + 0.46 * night : night;
       motes.forEach(({ n, phase }, i) => {
         tmp.position
           .copy(n)
@@ -344,7 +337,7 @@ function wildlife(world, centers, r) {
             ),
           );
         tmp.quaternion.copy(inv);
-        tmp.scale.setScalar((night ? 0.239 : 0.083) * (0.65 + 0.43 * Math.cos(t * 2.68 + phase * 6)));
+        tmp.scale.setScalar((0.083 + 0.156 * night) * (0.65 + 0.43 * Math.cos(t * 2.68 + phase * 6)));
         tmp.updateMatrix();
         particles.setMatrixAt(i, tmp.matrix);
       });
@@ -361,7 +354,7 @@ function wildlife(world, centers, r) {
             .copy(n)
             .add(v(0.368 * Math.sin(t + j), 0.151 * Math.sin(t * 2.45 + j), 0.326 * Math.cos(t + j)));
           tmp.position.add(v(side * 0.078, 0, (i % 2) * 0.073).applyQuaternion(tmp.quaternion));
-          tmp.scale.set(i % 2 ? 0.089 : 0.069, 0.016, i % 2 ? 0.069 : 0.053);
+          tmp.scale.set(i % 2 ? 0.089 : 0.069, 0.016, i % 2 ? 0.069 : 0.053).multiplyScalar(1 - night);
           tmp.updateMatrix();
           butterflies.setMatrixAt(j * 4 + i, tmp.matrix);
         }

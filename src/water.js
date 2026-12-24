@@ -249,7 +249,7 @@ export function waters(world, garden, boulder) {
   return {
     water,
     tick(t, night, camera) {
-      dusk.value = night ? 1 : 0;
+      dusk.value = night;
       for (let i = 0; i < drops.length; i++) {
         const b = drops[i],
           u = (b.phase + (t * 4.91) / b.v) % 1,
@@ -263,7 +263,7 @@ export function waters(world, garden, boulder) {
       }
       spray.instanceMatrix.needsUpdate = true;
       inverse.copy(world.quaternion).invert().multiply(camera.quaternion);
-      fog.material.opacity = night ? 0.14 : 0.29;
+      fog.material.opacity = 0.29 - 0.15 * night;
       mist.forEach(({ x, y }, i) => {
         const u = (t * 0.512 + i * 0.38) % 1;
         tmp.position
@@ -275,7 +275,7 @@ export function waters(world, garden, boulder) {
         fog.setMatrixAt(i, tmp.matrix);
       });
       fog.instanceMatrix.needsUpdate = true;
-      waves.material.opacity = night ? 0.31 : 0.64;
+      waves.material.opacity = 0.64 - 0.33 * night;
       rings.forEach(({ pos, q, size }, i) => {
         const u = (t * 0.41 + i * 0.28) % 1;
         tmp.position.copy(pos);

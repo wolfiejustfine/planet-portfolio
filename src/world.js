@@ -452,12 +452,12 @@ export function makeWorld(world, orientation = world) {
     terrain,
     pickDeck: bridge.pickDeck,
     waterSurface: water.water,
-    season(t, night, camera, near) {
-      for (const lot of lots) lot.model?.animate(t, night);
+    season(t, { dark, lamps }, camera, near) {
+      for (const lot of lots) lot.model?.animate(t, lamps);
       selectVisible(camera);
-      bridge.tick(t, night);
-      water.tick(t, night, camera);
-      insects(t, night, camera, near);
+      bridge.tick(t, lamps);
+      water.tick(t, dark, camera);
+      insects(t, dark, camera, near);
     },
   };
 }

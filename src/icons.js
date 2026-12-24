@@ -16,6 +16,8 @@ const paths = {
  tree:'<path d="M12 22v-8m-5 3a5 5 0 0 1-2-9 7 7 0 0 1 14 0 5 5 0 0 1-2 9Z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   moon: '<path d="M20.9 13A9 9 0 0 1 11 3a9 9 0 1 0 9.9 10Z"/><path d="M17 2v5m-2.5-2.5h5"/>',
+  clock: '<circle cx="12" cy="12" r="9.3"/><path d="M12 6v6l4 2.5"/>',
+  sunrise: '<path d="M5 17a7 7 0 0 1 14 0" fill="#ffcc58"/><path d="M1 17h22M4 21h16M12 7V1m-3 3 3-3 3 3M3.3 8l1.5 1.6M20.7 8l-1.5 1.6"/>',
   sunset: '<path d="M5.5 14.5a6.5 6.5 0 0 1 13 0" fill="#ffb639"/><path d="M12 2v2.2M3.55 5.85l1.6 1.56m15.3-1.56-1.6 1.56M1 14.5h22M4 18.25h16M8 21.5h8"/>',
   sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/>',
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 0 1 6 0c0 2.9-3 2.5-3 5m0 3h.01"/>',

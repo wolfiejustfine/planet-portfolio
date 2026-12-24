@@ -1,3 +1,4 @@
+import { daySeconds, planetClock, presets, phaseAt } from './daylight.js';
 import { nextAction, goals, prizes, built, complete, loadCourse, portable, validLink } from './course.js';
 import { levelsFor, describe, mastery, catalogue } from './evolution.js';
 import { record } from './course.js';
@@ -201,36 +202,108 @@ function proximity(n) {
       icon(sites[n][1]) + (accessible(n) ? sites[n][0] : 'Как открыть?') + (small() ? '' : ' · E');
   }
 }
-// Sunset is a temporary view per world. Keep the saved day/night preference
-// and the building inspector's independent lighting intact.
-const sunsets = new WeakSet();
-function lighting() {
-  const dusk = !tour && sunsets.has(data);
-  const dark = !dusk && (tour?.night ?? data.night);
-  engine?.setNight(dark, dusk);
-  document.body.classList.toggle('dark', dark);
-  $('#sunset').setAttribute('aria-pressed', String(dusk));
-  const b = $('#night');
-  b.innerHTML = icon(dark ? 'sun' : 'moon');
-  b.title = dark ? 'Включить день' : 'Включить ночь';
-  b.setAttribute('aria-label', b.title);
+// Time is local to the current session, even on a guest planet or in preview.
+// Only the explicit day/night preference belongs in the portable profile.
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const clocks = new WeakMap();
+const timePanel = $('#timePanel'),
+  timeButton = $('#timeButton'),
+  timeAuto = $('#timeAuto'),
+  slider = $('#clockSlider');
+const choices = $$('[data-hour]');
+let clock,
+  lastMinute = -1,
+  lastPhase,
+  lastDark;
+function syncTime(force = false) {
+  const minute = Math.floor(clock.hour * 60 + 1e-8) % 1440;
+  if (!force && minute === lastMinute) return;
+  lastMinute = minute;
+  const phase = phaseAt(clock.hour);
+  const dark = phase === 'night';
+  if (force || dark !== lastDark) {
+    lastDark = dark;
+    document.body.classList.toggle('dark', dark);
+    const b = $('#night');
+    b.innerHTML = icon(dark ? 'sun' : 'moon');
+    b.title = dark ? 'Включить день' : 'Включить ночь';
+    b.setAttribute('aria-label', b.title);
+  }
+  if (force || phase !== lastPhase) {
+    lastPhase = phase;
+    timeButton.dataset.phase = phase;
+    for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.hour === phase));
+  }
+  if (force) {
+    const running = clock.auto && !reduced.matches;
+    timeAuto.disabled = reduced.matches;
+    timeButton.dataset.auto = String(running);
+    timeAuto.setAttribute('aria-checked', String(running));
+    $('#cycleLength').textContent = reduced.matches
+      ? 'Включено уменьшение движения'
+      : 'Сутки за ' + daySeconds / 60 + ' минуты';
+  }
+  if (!timePanel.hidden) {
+    const label =
+      String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+    $('#clockTime').textContent = label;
+    slider.value = minute;
+    slider.setAttribute('aria-valuetext', label);
+  }
 }
-function sunset() {
+function applyTime() {
+  syncTime(true);
+  engine?.setClock(clock);
+}
+function selectClock() {
+  const world = tour || data;
+  if (!clocks.has(world)) {
+    const start = world.night ? 0 : world === owner && !reduced.matches && engine ? 6 : 12;
+    clocks.set(world, planetClock(start, !!engine && !tour));
+  }
+  clock = clocks.get(world);
+  applyTime();
+  if (!engine) preview(data);
+}
+function chooseTime(name, toggle = false) {
   if (!engine || tour) return;
-  if (sunsets.has(data)) sunsets.delete(data);
-  else sunsets.add(data);
-  lighting();
+  if (toggle && !clock.auto && clock.hour === presets[name] && clock.previous) {
+    const { hour, auto } = clock.previous;
+    clock.seek(hour, reduced.matches);
+    clock.auto = auto;
+    clock.previous = null;
+  } else {
+    clock.previous = { hour: clock.hour, auto: clock.auto };
+    clock.seek(presets[name], reduced.matches);
+  }
+  applyTime();
+}
+function toggleAuto() {
+  if (!engine || tour || reduced.matches) return;
+  clock.auto = !clock.auto;
+  clock.previous = null;
+  applyTime();
 }
 function toggleNight() {
-  const wasSunset = sunsets.delete(data);
-  night(wasSunset || !data.night);
+  night(phaseAt(clock.hour) !== 'night');
 }
-function night(v, persist = true) {
+function night(v) {
   if (tour) tour.night = v;
   else data.night = v;
-  lighting();
+  clock.previous = null;
+  clock.seek(v ? 0 : 12, reduced.matches || !engine || !!tour);
+  applyTime();
   if (!engine) preview(data);
-  if (persist) save();
+  save();
+}
+function showTime(open, refocus = false) {
+  timePanel.hidden = !open;
+  timeButton.setAttribute('aria-expanded', String(open));
+  if (open) {
+    toggleMixer(false);
+    syncTime(true);
+  }
+  if (refocus) timeButton.focus({ preventScroll: true });
 }
 function palette(i) {
   if (tour) return;
@@ -251,6 +324,7 @@ function walk(v, reset = false) {
 try {
   engine = init($('#view'), labels, {
     mode: updateMode,
+    timeChanged: syncTime,
     star(visible) {
       $('#launch').hidden = !visible;
       if (visible) hint('');
@@ -299,7 +373,8 @@ try {
 $('#cover').hidden = true;
 profile();
 progress();
-night(data.night);
+selectClock();
+save();
 $('#profile').onclick = () => (guest ? describeLand() : openSite(0));
 function describeLand() {
   const place = biomes[current];
@@ -396,10 +471,24 @@ $('#reset').onclick = () => walk(engine.walking, true);
 $('#plus').onclick = () => engine.zoomBy(1.19);
 $('#minus').onclick = () => engine.zoomBy(1 / 1.19);
 $('#night').onclick = toggleNight;
-$('#sunset').onclick = sunset;
+timeButton.onclick = () => showTime(timePanel.hidden);
+$('#timeClose').onclick = () => showTime(false, true);
+timeAuto.onclick = toggleAuto;
+for (const choice of choices)
+  choice.onclick = () => {
+    chooseTime(choice.dataset.hour);
+    showTime(false, true);
+  };
+slider.oninput = () => {
+  clock.previous = null;
+  clock.seek(slider.valueAsNumber / 60, true);
+  applyTime();
+};
+reduced.addEventListener('change', () => applyTime());
 const soundButton = $('#sound'),
   mixer = $('#mixer');
 function toggleMixer(open) {
+  if (open) showTime(false);
   mixer.hidden = !open;
   soundButton.setAttribute('aria-expanded', String(open));
 }
@@ -442,6 +531,8 @@ for (const type of ['pointerdown', 'focusin']) {
   document.addEventListener(
     type,
     (e) => {
+      if (!timePanel.hidden && !timePanel.contains(e.target) && !timeButton.contains(e.target))
+        showTime(false);
       if (!mixer.hidden && !mixer.contains(e.target) && !soundButton.contains(e.target)) toggleMixer(false);
     },
     true,
@@ -545,6 +636,27 @@ addEventListener('keydown', (e) => {
     if ((/^(Key[WASD]|Arrow)/.test(e.code) || (e.code === 'Space' && !keyboardFocus)) && !engine.walking)
       frameTour('walk');
   }
+  if (engine && (!e.target.matches('input,textarea,select,[contenteditable=true]') || e.target === slider)) {
+    if (['KeyB', 'KeyL', 'KeyC', 'KeyN'].includes(e.code)) {
+      if (e.repeat) return;
+      if (e.code === 'KeyC') toggleAuto();
+      else if (e.code === 'KeyN') toggleNight();
+      else chooseTime(e.code === 'KeyB' ? 'sunrise' : 'sunset', true);
+      return;
+    }
+  }
+  if (!timePanel.hidden) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      showTime(false, true);
+      return;
+    }
+    if (
+      e.target === slider ||
+      (e.code === 'Space' && (timePanel.contains(e.target) || e.target === timeButton))
+    )
+      return;
+  }
   if (!mixer.hidden) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -611,11 +723,9 @@ addEventListener('keydown', (e) => {
     if (engine.atStar) openAtlas();
     else if (engine.near >= 0) openSite(engine.near);
   }
-  if (code === 'KeyL' && !e.repeat) sunset();
   if (code === 'KeyP') walk(!engine.walking, true);
   if (code === 'KeyR' || code === 'Escape') walk(false, true);
   if (code === 'KeyT') gallery();
-  if (code === 'KeyN') toggleNight();
   if (code === 'F1') {
     e.preventDefault();
     help();
@@ -656,6 +766,7 @@ modal.addEventListener('click', (e) => {
 const cross =
   '<button class="xclose" aria-label="Закрыть" title="Закрыть (Esc)">' + icon('close') + '</button>';
 function show(type, markup) {
+  showTime(false);
   toggleMixer(false);
   audio.outside(type === 'celebration');
   if (type === 'celebration') audio.door();
@@ -781,8 +892,8 @@ function help() {
   }
   if (engine)
     tips.push([
-      'Поймать закат',
-      'Нажми на солнце над горизонтом или L. Закат продлится, пока ты снова не нажмёшь эту кнопку. Луна и клавиша N переключают день и ночь.',
+      'Время суток',
+      'Нажми на часы и выбери время ползунком. Сутки длятся четыре минуты. Клавиша C останавливает и запускает часы. Нажми B для рассвета, L для заката или N для переключения дня и ночи.',
     ]);
   if (!engine) {
     tips[0] = [
@@ -1076,10 +1187,10 @@ function switchPlanet(key, animate) {
   labels.forEach((b, i) => b.setAttribute('aria-label', sites[i][0] + ' · ' + titleOf(i)));
   profile();
   progress();
-  night(data.night);
+  selectClock();
+  save();
   engine?.arrive(session.position, animate);
 }
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 // At most one scene owns input. History may interrupt a launch, crossing or landing.
 function flightPhase(phase, start, finish) {
   const close = () => {
@@ -1157,6 +1268,7 @@ function route(allowFlight = true, action) {
     return;
   }
   toggleMixer(false);
+  showTime(false);
   transit?.abort();
   const parts = location.hash.slice(1).split('/');
   let key = 'home';
@@ -1270,9 +1382,11 @@ $('#inspect').onclick = () => {
   if (guest || tour || transit || modal.open || $('#atlas').open) return;
   hint('');
   toggleMixer(false);
+  showTime(false);
   const levels = levelsFor(owner);
   levels[3] = 1;
   tour = { id: 3, levels, night: owner.night, all: false };
+  selectClock();
   document.body.classList.add('inspecting');
   inspector.hidden = false;
   try {
@@ -1289,7 +1403,7 @@ function exitInspection(back = true) {
   inspector.hidden = true;
   document.body.classList.remove('inspecting');
   preview(owner);
-  night(owner.night, false);
+  selectClock();
   engine?.inspect(0, 'exit');
   $('#view').setAttribute(
     'aria-label',

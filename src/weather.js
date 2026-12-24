@@ -8,7 +8,7 @@ const breeze = { value: 0 },
   evening = { value: 0 };
 export function weatherTime(seconds, night, sunset) {
   breeze.value = seconds;
-  daylight.value = night ? 0 : 1;
+  daylight.value = 1 - night;
   evening.value = sunset;
 }
 

@@ -14,6 +14,7 @@ export function sunbeams(compact) {
     aspect: { value: 1 },
     clock: { value: 0 },
     dusk: { value: 0 },
+    dawn: { value: 0 },
     weight: { value: 0 },
   };
   const vertexShader = `
@@ -29,7 +30,7 @@ export function sunbeams(compact) {
     varying vec2 coord;
     uniform sampler2D picture;
     uniform vec2 sunUV;
-    uniform float aspect, dusk, weight, clock;
+    uniform float aspect, dusk, dawn, weight, clock;
     float openSky(vec2 uv) {
       vec4 c=texture2D(picture,uv);
       // The clear sky is transparent. The bright sun and the illuminated
@@ -41,7 +42,8 @@ export function sunbeams(compact) {
       vec2 radial=delta*vec2(aspect,1.);
       float distanceToSun=max(.001,length(radial));
       vec2 dir=radial/distanceToSun;
-      float aperture=smoothstep(-.25,.13,-dir.y)*smoothstep(-.63,-.1,dir.x);
+      float inward=dir.x*(1.-2.*smoothstep(.35,.65,sunUV.x));
+      float aperture=smoothstep(-.25,.13,-dir.y)*smoothstep(-.65,-.08,inward);
       float haze=exp(-distanceToSun*4.);
       float scatter=0.;
       const int count=${compact ? 17 : 28};
@@ -57,10 +59,12 @@ export function sunbeams(compact) {
       float lanes=.58+.23*sin(36.*slope+dir.y*15.)+.12*cos(83.*slope)+.065*sin(154.*slope);
       float bands = smoothstep(.063,.22,distanceToSun)*(1.-smoothstep(.31,.95,distanceToSun));
       float shafts=aperture*bands*lanes*pow(scatter,1.35);
-      float glow=haze*(.36+.38*dusk)*(.28+.72*scatter);
+      float glow=haze*(.36+.38*dusk+.27*dawn)*(.28+.72*scatter);
       float halo=exp(-19.*distanceToSun)*(.42+.24*dusk)*scatter;
-      float intensity=glow+halo+shafts*(.59+.33*dusk);
-      gl_FragColor=vec4(mix(vec3(1.,.945,.66),vec3(1.,.74,.34),dusk)*mix(1.,1.16,halo)+vec3(0.,.26,.52)*(1.-smoothstep(.056,.16,distanceToSun)),clamp(intensity*weight,0.,.78));
+      float intensity=.84*glow+.85*halo+.73*shafts*(.59+.33*dusk+.19*dawn);
+      vec3 tint=mix(vec3(1.,.945,.66),vec3(1.,.74,.34),dusk);
+      tint=mix(tint,vec3(1.,.83,.72),dawn);
+      gl_FragColor=vec4(tint*mix(1.,1.16,halo)+vec3(0.,.26,.52)*(1.-smoothstep(.056,.16,distanceToSun)),clamp(intensity*weight,0.,.65));
     }`,
   });
   // Write display-space colours verbatim. Ordinary alpha blending keeps the
@@ -77,7 +81,7 @@ export function sunbeams(compact) {
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), trace);
   quad.frustumCulled = false;
   scene.add(quad);
-  return (renderer, sun, dusk, weight, time) => {
+  return (renderer, sun, solar, weight, time) => {
     if (weight <= 0.005) return;
     renderer.getDrawingBufferSize(size);
     const frame = uniforms.picture.value;
@@ -91,8 +95,11 @@ export function sunbeams(compact) {
     }
     uniforms.sunUV.value.copy(sun);
     uniforms.aspect.value = size.x / size.y;
-    uniforms.weight.value = weight;
-    uniforms.dusk.value = dusk;
+    // At midday the sun passes directly over the player. Keep their face
+    // and the landing star readable through the haze.
+    uniforms.weight.value = weight * solar.sun * (1 - 0.24 * solar.height ** 6);
+    uniforms.dusk.value = solar.dusk;
+    uniforms.dawn.value = solar.dawn;
     uniforms.clock.value = time;
     renderer.copyFramebufferToTexture(uniforms.picture.value);
     renderer.setRenderTarget(shafts);

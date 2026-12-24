@@ -258,7 +258,7 @@ export function lighting(world, sites, lamps) {
   }
   // The emissive panels and the porch use soft pools of light, without extra point lights.
   const colours = ['#fa73d3', '#85ffec', '#ffb347', '#f673c8', '#ffbf53'];
-  const facades = [];
+  const facades = [], blooms = [];
   for (let i = 1; i < sites.length; i++) {
     const site = sites[i],
       lanterns = group(groupLights);
@@ -268,6 +268,7 @@ export function lighting(world, sites, lamps) {
     const mat = haze.clone();
     mat.color.set(colours[i - 1]);
     mat.opacity = 0.293;
+    blooms.push(mat);
     const distance = i === 2 ? 1.713 : i === 3 ? 1.719 : 1.481;
     for (const s of [-1, 1]) {
       const light = new T.Sprite(mat);
@@ -299,17 +300,22 @@ export function lighting(world, sites, lamps) {
     smoke.add(b);
     return b;
   });
-  let night = false, chimneyHeight = 0;
+  const sunsetGlass=new T.Color('#ffad38');
+  let night = 0, chimneyHeight = 0;
   groupLights.visible = false;
   return {
     chimney(y) { chimneyHeight = y; },
     facade(i, show) { if (i) facades[i].visible = show; },
     night(v) {
-      night = groupLights.visible = v;
+      night = v;
+      groupLights.visible = v > .001;
+      haze.opacity = .61 * v;
+      spill.opacity = .77 * v;
+      for(const mat of blooms) mat.opacity = .293 * v;
       eveningLights(v);
-      porch.intensity = v ? 1.87 : 0;
-      glass.color.set(v ? '#ffad38' : '#4fc9e3');
-      glass.emissiveIntensity = v ? 1.45 : 0;
+      porch.intensity = 1.87 * v;
+      glass.color.set('#4fc9e3').lerp(sunsetGlass,v);
+      glass.emissiveIntensity = 1.45 * v;
     },
     tick(time, near, still) {
       clock.value = still ? 0 : time;
@@ -319,7 +325,7 @@ export function lighting(world, sites, lamps) {
         const u = (i / 5 + time * 0.221) % 1;
         s.position.set(0.857 + u * u * 0.62 + 0.07 * Math.sin(u * 11 + time), 2.906 + chimneyHeight + 1.452 * u, -0.418);
         s.scale.setScalar(0.338 + 0.736 * u);
-        s.material.opacity = (night ? 0.37 : 0.8) * (1 - u) * Math.min(u * 10, 1);
+        s.material.opacity = (0.8 - 0.43 * night) * (1 - u) * Math.min(u * 10, 1);
       });
     },
   };

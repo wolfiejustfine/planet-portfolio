@@ -74,6 +74,7 @@ export function cloudBelt(scene, onLoad) {
     walk: { value: 0 },
     night: { value: 0 },
     golden: { value: 0 },
+    dawn: { value: 0 },
   };
   // Reconstruct rays around the true tangent cone in view space. The main camera's
   // asymmetric projection also follows the offset used when opening a building.
@@ -102,7 +103,7 @@ export function cloudBelt(scene, onLoad) {
    }`,
     fragmentShader: `
    uniform sampler2D cloud;
-   uniform float night, walk, golden;
+   uniform float night, walk, golden, dawn;
    varying vec2 tex;
    varying float distant;
    void main(){
@@ -120,7 +121,11 @@ export function cloudBelt(scene, onLoad) {
     vec3 warm=mix(vec3(.48,.29,.63),vec3(.98,.44,.49),smoothstep(.2,.62,l));
     warm=mix(warm,vec3(1.,.79,.46),smoothstep(.57,.84,l));
     warm=mix(warm,vec3(1.,.98,.83),smoothstep(.8,1.,l));
-    gl_FragColor=vec4(mix(mix(day,dusk,night),warm,golden),opacity*(1.-.26*golden));
+    vec3 pearl=mix(vec3(.47,.49,.8),vec3(.99,.62,.75),smoothstep(.2,.625,l));
+    pearl=mix(pearl,vec3(1.,.84,.70),smoothstep(.58,.8,l));
+    pearl=mix(pearl,vec3(1.,.98,.89),smoothstep(.82,.98,l));
+    vec3 sky=day*(1.-night-golden-dawn)+dusk*night+warm*golden+pearl*dawn;
+    gl_FragColor=vec4(sky,opacity*(1.-.26*golden-.17*dawn));
    }`,
   });
   material.forceSinglePass = true;
@@ -129,7 +134,7 @@ export function cloudBelt(scene, onLoad) {
   banks.renderOrder = -2;
   scene.add(banks);
 
-  return (camera, rotation, time, walk, dark, sunset) => {
+  return (camera, rotation, time, walk, { dark, dawn, dusk }) => {
     axis.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
     const distance = axis.length();
     axis.normalize();
@@ -146,6 +151,7 @@ export function cloudBelt(scene, onLoad) {
     uniforms.drift.value.set(wind - 0.18 * parallax, wind * 0.47 - 0.054 * parallax);
     uniforms.walk.value = walk;
     uniforms.night.value = Number(dark);
-    uniforms.golden.value = sunset;
+    uniforms.golden.value = dusk;
+    uniforms.dawn.value = dawn;
   };
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/landscape.mjs && node tests/geometry.mjs && node tests/gait.mjs && node tests/jump.mjs && node tests/course.mjs && node tests/steering.mjs && node tests/wilderness.mjs && node tests/meadow.mjs && node tests/weather.mjs",
+    "test": "node tests/landscape.mjs && node tests/geometry.mjs && node tests/gait.mjs && node tests/jump.mjs && node tests/course.mjs && node tests/steering.mjs && node tests/wilderness.mjs && node tests/meadow.mjs && node tests/weather.mjs && node tests/daylight.mjs",
     "test:course": "node tests/journey.cjs",
     "test:evolution": "node tests/evolution.cjs",
     "test:construction": "node tests/construction.cjs",
@@ -14,6 +14,7 @@
     "test:quality": "node tests/mobile-quality.cjs",
     "test:touch": "node tests/mobile-input.cjs",
     "test:universe": "node tests/universe.cjs",
+    "test:solar": "node tests/solar.cjs",
     "test:atmosphere": "node tests/atmosphere.cjs",
     "test:rocket": "node tests/rocket.cjs",
     "test:visits": "node tests/visits.cjs",

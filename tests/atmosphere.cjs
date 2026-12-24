@@ -97,7 +97,9 @@ const url = require('node:url').pathToFileURL(path.resolve(process.argv[2] || 'd
     assert.equal(await light(), 1);
     assert.equal(await saved(), profile);
     await push('#night');
-    await tick(2);
+    await tick(6);
+    assert((await light()) > 0 && (await light()) < 1);
+    await tick(13);
     assert.equal(await light(), 0);
     assert(await p.locator('body.dark').count());
     const nightPasses = await beams();
@@ -105,6 +107,7 @@ const url = require('node:url').pathToFileURL(path.resolve(process.argv[2] || 'd
     assert.equal(await beams(), nightPasses);
     await key('n');
     await tick(2);
+    await push('#timeButton');
     await push('#sunset');
     await tick(17);
     await key('u');

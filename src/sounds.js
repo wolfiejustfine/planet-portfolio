@@ -108,8 +108,8 @@ export function sounds() {
     const distance = Math.max(0, bank(...chart(n)));
     const water = Math.max(0, 1 - distance / 3.2);
     stream.setTargetAtTime(0.13 * water * walk, now, 0.23);
-    garden.setTargetAtTime((0.015 + 0.039 * walk) * (dark ? 0.38 : 1), now, 0.32);
-    if (walk < 0.9 || dark) return;
+    garden.setTargetAtTime((0.015 + 0.039 * walk) * (1 - 0.62 * dark), now, 0.32);
+    if (walk < 0.9 || dark > 0.4) return;
     if (now >= nextBird) {
       play('bird', 0.16, 0.88 + 0.23 * Math.random());
       nextBird = now + 9 + Math.random() * 12;
