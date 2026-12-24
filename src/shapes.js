@@ -1,9 +1,10 @@
+import { R, height } from './terrain.js';
+export { R };
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export const PI = Math.PI,
-  tau = 2 * PI,
-  R = 10;
+  tau = 2 * PI;
 export const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
   front = v(0, 0, 1),
   north = v(0, 1, 0);
@@ -25,7 +26,7 @@ export const basis = (up, forward) =>
   );
 export const ground = (parent, n, look = front, alt = 0) => {
   const a = group(parent);
-  a.position.copy(n).multiplyScalar(R + alt);
+  a.position.copy(n).multiplyScalar(R + height(n) + alt);
   let z = dir(n, look);
   if (z.lengthSq() < 0.5) z = dir(n, north).negate();
   a.quaternion.copy(basis(n, z));

@@ -1,0 +1,14 @@
+# Hexagonal ferry lantern. Foot at the centre of a bridge post.
+lod = 0
+n = 12 if lod == 0 else (8 if lod == 1 else 6)
+bronze = "#244358"
+copper = "#e9963e"
+foot = cone(.128,.096,.057,segs=n,z0=-.01) | mat(color=bronze)
+band = cyl(.102,.034,segs=n,z0=.047) | mat(color=copper)
+base = cone(.095,.165,.062,segs=6,z0=.081) | mat(color=bronze)
+gold = cyl(.168,.022,segs=6,z0=.143) | mat(color=copper)
+bulb = cone(.129,.166,.275,segs=6,z0=.165) | mat(color="#ffe3a3")
+lip = cone(.165,.214,.043,segs=6,z0=.44) | mat(color=bronze)
+roof = cone(.217,.086,.093,segs=6,z0=.483) | mat(color=copper)
+peak = cone(.086,.042,.065,segs=6,z0=.576) | mat(color=bronze)
+finial = cone(.043,.024,.062,segs=n,z0=.641) | mat(color=copper)

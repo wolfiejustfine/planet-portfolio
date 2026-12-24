@@ -1,5 +1,5 @@
 import { tree, meadowDetails } from './orchard.js';
-import { meadow, stone } from './paint.js';
+import { stone } from './paint.js';
 import { causeway, lighting, square, lamp, furniture } from './square.js';
 import * as T from 'three';
 import {
@@ -9,57 +9,38 @@ import {
   north,
   front,
   R,
-  unit,
   dir,
   arc,
-  basis,
   random as rnd,
   ground,
   group,
   mesh,
   bake,
-  box,
   ball,
-  rod,
-  cyl,
-  special,
 } from './shapes.js';
 import { models } from './buildings.js';
-export const places = [
-  [-0.372, 0.49],
-  [0.355, 0.5],
-  [0.639, 0.006],
-  [0.394, -0.459],
-  [-0.377, -0.462],
-  [-0.652, 0.008],
-].map(([x, y], id) => {
-  const n = unit(x, y),
-    door = arc(n, front, 3.06 / (R * n.angleTo(front)));
-  return { id, n, door };
-});
-const spring = '#8bd858';
-export const turf = special(
-  new T.MeshStandardMaterial({ color: spring, map: meadow(), vertexColors: true, roughness: 1 }),
-  false,
-);
-export const waterMat = special(
-  new T.MeshStandardMaterial({ color: '#3ed8ef', vertexColors: true, roughness: 0.5 }),
-  false,
-);
-function surface(p, material, f, n, m, colors = false) {
+
+import { land, trails, turf, onTrail } from './hills.js';
+import { anchors, at, height, chart, bank, deck } from './terrain.js';
+import { waters, waterMat } from './water.js';
+import { crossing } from './crossing.js';
+import { crags, understory } from './groves.js';
+export { turf, waterMat };
+export const places = anchors.map((n, id) => ({
+  id,
+  n,
+  door: arc(n, front, 3.06 / (R * n.angleTo(front))),
+}));
+function surface(p, material, f, n, m) {
   const coords = [],
     uvs = [],
-    faces = [],
-    cols = [],
-    ns = [];
+    faces = [];
   for (let j = 0; j <= m; j++)
     for (let i = 0; i <= n; i++) {
-      const [a, h = 0, clr = 1] = f(i / n, j / m),
-        r = R + h;
+      const [a, h = 0] = f(i / n, j / m),
+        r = R + height(a) + h;
       coords.push(a.x * r, a.y * r, a.z * r);
-      ns.push(a.x, a.y, a.z);
       uvs.push(i / n, (j / m) * (m === 40 ? 6 : 1));
-      if (colors) cols.push(clr, clr, clr);
       if (i < n && j < m) {
         let k = j * (n + 1) + i;
         faces.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2);
@@ -67,28 +48,12 @@ function surface(p, material, f, n, m, colors = false) {
     }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(coords, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(ns, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-  if (colors) g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
   g.setIndex(faces);
+  g.computeVertexNormals();
   const o = mesh(p, g, material);
   o.castShadow = false;
   return o;
-}
-function grass(p) {
-  let g = new T.SphereGeometry(R, 152, 112);
-  const cols = [];
-  for (let j = 0; j < g.attributes.position.count; j++) {
-    const pos = v().fromBufferAttribute(g.attributes.position, j);
-    const c =
-      0.925 +
-      0.046 * Math.sin(pos.x * 3 + pos.y * 1.6) +
-      0.047 * Math.cos(pos.y * 2.7 + pos.z * 2) +
-      rnd() * 0.035;
-    cols.push(c * 1.008, c, c * 0.85);
-  }
-  g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
-  mesh(p, g, turf).castShadow = false;
 }
 function ribbon(p, clr, path, width, h, edge = 0.0, segments = 40) {
   function at(t) {
@@ -109,47 +74,6 @@ function ribbon(p, clr, path, width, h, edge = 0.0, segments = 40) {
     3,
     segments,
   );
-}
-function pond(p, n, rx, ry, decor) {
-  const e = dir(n, v(1, 0, 0)),
-    f = n.clone().cross(e);
-  function point(x, y) {
-    return n
-      .clone()
-      .addScaledVector(e, x / R)
-      .addScaledVector(f, y / R)
-      .normalize();
-  }
-  for (let [scale, clr, height] of [
-    [1.14, '#efe29a', 0.023],
-    [1.065, '#8de7cf', 0.04],
-    [1, waterMat, 0.061],
-  ]) {
-    surface(
-      p,
-      clr,
-      (u, t) => {
-        let a = u * tau,
-          size = t * (1 + 0.082 * Math.cos(a * 3 + 1) + 0.092 * Math.sin(a * 4 - 0.3)) * scale;
-        return [point(rx * size * Math.cos(a), ry * size * Math.sin(a)), height, 0.889 + t * 0.311];
-      },
-      74,
-      14,
-      clr === waterMat,
-    );
-  }
-  for (let i = 0; i < 22; i++) {
-    const x = (rnd() - 0.5) * rx * 1.52,
-      y = (rnd() - 0.5) * ry * 1.22;
-    const a = ground(decor, point(x, y), n, 0.074);
-    a.quaternion.copy(basis(point(x, y), dir(point(x, y), f).negate()));
-    ball(a, i % 3 ? '#aeffff' : '#66e6ed', 0, 0, 0, rnd() * 0.205 + 0.049, 0.011, 0.029, 7);
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = ground(decor, point(rx * 0.55 + rnd() * 0.48 - 0.27, ry * (rnd() - 0.5)), n, 0.064);
-    cyl(a, '#3ac395', 0, 0.01, 0, 0.148, 0.148, 0.018, 10);
-    if (i % 2) ball(a, '#ffe7f9', 0, 0.063, 0, 0.072, 0.077, 0.079, 7);
-  }
 }
 function patch(p) {
   for (let i = 0; i < 5; i++) {
@@ -201,7 +125,8 @@ function floatShade(world) {
             .clone()
             .addScaledVector(x, (w * ((i * 2) / s - 1)) / R)
             .addScaledVector(y, (h * ((j * 2) / s - 1)) / R)
-            .setLength(R + lift);
+            .normalize();
+        m.setLength(R + height(m) + lift);
         coords.push(...m.toArray());
         uv.push(i / s, j / s);
         if (i < s && j < s) idx.push(k, k + 1, k + s + 1, k + 1, k + s + 2, k + s + 1);
@@ -217,7 +142,7 @@ function floatShade(world) {
   return { under, submit };
 }
 export function makeWorld(world) {
-  grass(world);
+  const terrain = land(world);
   const fixed = group(world),
     garden = group(world),
     trees = group(world),
@@ -258,27 +183,11 @@ export function makeWorld(world) {
   }
   square(garden);
   furniture(garden, shadow, obstacles);
-  let lake = unit(0.016, -0.674);
-  pond(fixed, lake, 2.1, 1.498, garden);
-  const dock = ground(garden, unit(-0.098, -0.576), lake, 0.109);
-  for (let j = 0; j < 7; j++)
-    box(dock, j % 2 ? '#c98646' : '#e69b5a', 0, 0.026, j * 0.22, 0.77, 0.092, 0.211, 0.024);
-  for (let k of [-1, 1])
-    for (let t of [0, 1.28]) cyl(dock, '#774732', 0.375 * k, 0.039, t, 0.068, 0.064, 0.26, 9);
-  const boat = ground(world, unit(0.079, -0.653), front, 0.103);
-  boat.rotateY(0.32);
-  ball(boat, '#ef5744', 0, 0.037, 0, 0.412, 0.162, 0.187);
-  rod(boat, '#8c5646', [0, 0.12, 0], [0, 0.887, 0], 0.024);
-  const a = group(boat);
-  a.rotation.x = 0.14;
-  for (let j of [-1, 1]) {
-    const sail = cyl(a, j === 1 ? '#fff7dd' : '#fdb731', j * 0.139, 0.46, 0, 0.012, 0.205, 0.593, 3);
-    sail.scale.z *= 0.27;
-    sail.rotation.z = j * 0.297;
-  }
-  bake(boat);
-  const lake2 = v(0.323, 0.028, -0.949).normalize();
-  pond(fixed, lake2, 3.1, 2.39, garden);
+
+  const boulder = crags(garden, shadow, obstacles);
+  const water = waters(world, garden, boulder);
+  const bridge = crossing(world, garden, shadow);
+  trails(fixed);
   const trailDots = paths.flatMap((path) => Array.from({ length: 15 }, (_, j) => path(j / 15)));
   const portraitSpots = places.map((o) =>
     o.door.clone().multiplyScalar(Math.cos(0.151)).addScaledVector(dirToLeft(o), Math.sin(0.151)),
@@ -291,16 +200,17 @@ export function makeWorld(world) {
     n.distanceTo(front) * R < 1.88 + w ||
     places.some((o) => o.n.distanceTo(n) * R < 1.8 + w) ||
     trailDots.some((t) => n.distanceTo(t) * R < 0.494 + w) ||
-    ((n.x - lake.x) ** 2 / 0.057 + (n.y - lake.y) ** 2 / 0.026 < 1.24 && n.z > 0) ||
-    n.distanceTo(lake2) < 0.33;
+    onTrail(n, w) ||
+    bank(...chart(n)) < w + 0.14 ||
+    deck(...chart(n)) > -Infinity;
   function plant(n, scale, typ) {
     if (
       (n.z > 0.912 && n.y > 0 && Math.abs(n.x) < 0.12) ||
-      blocked(n, 0.528 * scale) ||
+      blocked(n, 0.64 * scale) ||
       obstacles.some((a) => n.distanceTo(a.n) * R < a.size + 0.676 * scale)
     )
       return;
-    tree(ground(trees, n), typ, scale, n.z > 0.54);
+    tree(ground(trees, n, front, -0.057), typ, scale, true);
     shadow.under(n, 0.974 * scale);
     obstacles.push({ n, size: 0.332 * scale, tree: true });
   }
@@ -328,20 +238,71 @@ export function makeWorld(world) {
       species,
     );
   }
-  for (let j = 0; j < 99; j++) {
-    let u = ((j + rnd() * 0.85) / 99) * tau,
-      r = 0.86 + rnd() * 0.175;
-    plant(
-      v(Math.cos(u) * r, Math.sin(u) * r, 0.015 + rnd() * 0.466).normalize(),
-      0.59 + rnd() * 0.347,
-      [1, 0, 1, 2, 3, 0, 1, 2, 0, 4][j % 10],
-    );
+
+  // Woodland drifts frame clear stretches of the trail.
+  for (const [x, y, k, t] of [
+    [-1.18, 11.44, 0.72, 0],
+    [1.22, 11.29, 0.83, 0],
+    [-1.75, 10.73, 0.63, 0],
+    [1.73, 8.48, 0.69, 0],
+    [-1.73, 7.99, 0.64, 2],
+    [2.65, -9.41, 0.84, 4],
+    [-3.02, -8.51, 0.91, 1],
+    [-1.66, -10.51, 0.85, 0],
+    [0.63, -10.56, 0.74, 2],
+  ])
+    plant(at(x, y), k, t);
+  for (const [x, y, s, t] of [
+    [-1.52, 10.75, 0.69, 0],
+    [1.48, 10.88, 0.62, 0],
+    [0.44, 11.44, 0.45, 2],
+    [-2.27, -10.51, 0.94, 2],
+    [-1.28, -10.96, 0.79, 0],
+    [0.27, -10.89, 0.71, 1],
+    [1.48, -10.79, 0.925, 4],
+    [2.65, -9.6, 0.68, 0],
+  ]) {
+    const n = at(x, y);
+    if (!obstacles.some((o) => o.n.distanceTo(n) * R < o.size + 0.26)) {
+      tree(ground(trees, n, front, -0.054), t, s, true);
+      obstacles.push({ n, size: 0.332 * s, tree: true });
+      shadow.under(n, s);
+    }
   }
-  for (let j = 0; j < 300; j++) {
-    const n = v(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
-    plant(n, (n.z > 0.54 ? 0.396 : 0.66) + rnd() * 0.41, [1, 0, 1, 2, 3, 0, 1, 2, 0, 4][j % 10]);
+  for (let i = 0; i < 17; i++) {
+    const x = -4.53 + i * 0.565;
+    plant(at(x, -12.1 - 0.63 * Math.cos(x * 1.7)), 0.69 + 0.38 * rnd(), [0, 1, 2, 4, 0][i % 5]);
   }
-  for (let j = 0; j < 1250; j++) {
+  for (const [angle, distance, count, types] of [
+    [2.91, 10.1, 21, [1, 1, 2, 4]],
+    [2.92, 13.43, 24, [1, 2, 2, 3]],
+    [3.58, 11.63, 16, [1, 3, 4]],
+    [2.31, 11.83, 13, [1, 2, 0]],
+    [0.61, 10.73, 23, [0, 0, 2]],
+    [0.61, 14, 26, [0, 0, 0, 2]],
+    [-0.18, 12.41, 23, [1, 4, 1]],
+    [4.12, 12.51, 12, [2, 0]],
+    [1.73, 15.01, 17, [0, 1]],
+    [5.41, 12.49, 18, [1, 3, 4]],
+    [-1.85, 17.74, 16, [0, 2, 0]],
+    [1.91, 21.5, 23, [4, 1, 4]],
+    [0.05, 22.86, 22, [1, 1, 3]],
+    [3.3, 25.9, 24, [0, 2, 0]],
+    [4.34, 26.26, 21, [1, 3, 3]],
+    [5.84, 27.12, 12, [0, 1]],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const a = angle + (rnd() - 0.5) * 0.8,
+        d = (distance + (rnd() - 0.5) * 5.5) / R;
+      const n = v(Math.cos(a) * Math.sin(d), Math.sin(a) * Math.sin(d), Math.cos(d));
+      plant(n, 0.565 + 0.727 * rnd(), types[i % types.length]);
+    }
+  }
+  for (let j = 0; j < 90; j++) {
+    const n = v(rnd() - 0.5, rnd() - 0.5, rnd() - 0.6).normalize();
+    if (n.z < 0.74 || Math.abs(n.x) > 0.21) plant(n, 0.39 + 0.51 * rnd(), [0, 1, 2, 1, 0, 3][j % 6]);
+  }
+  for (let j = 0; j < 628; j++) {
     let n = v(rnd() - 0.5, rnd() - 0.5, rnd() - 0.378).normalize();
     if (blocked(n, 0.078)) continue;
     const d = ground(garden, n);
@@ -371,13 +332,30 @@ export function makeWorld(world) {
         ball(d, c, x, 0.099, z, 0.09, 0.064, 0.092, 6);
         ball(d, '#ffb224', x, 0.152, z, 0.044, 0.032, 0.044, 5);
       }
-    } else patch(d);
+    } else if (j % 2) patch(d);
   }
   meadowDetails(world, paths, blocked, shadow, places, garden);
+  const insects = understory(world, garden, blocked, shadow, obstacles);
   bake(fixed);
   fixed.children.forEach((o) => (o.castShadow = false));
+  trees.name = 'grove';
   bake(trees);
   bake(garden);
   shadow.submit();
-  return { sites, obstacles, boat, trees, effects: lighting(world, sites, lamps) };
+  const effects = lighting(world, sites, lamps);
+  return {
+    sites,
+    obstacles,
+    boat: bridge.boat,
+    trees,
+    effects,
+    terrain,
+    pickDeck: bridge.pickDeck,
+    waterSurface: water.water,
+    season(t, night, camera, near) {
+      bridge.tick(t, night);
+      water.tick(t, night, camera);
+      insects(t, night, camera, near);
+    },
+  };
 }

@@ -1,3 +1,5 @@
+import { at, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
+import { navigation } from './navigation.js';
 import { softMap } from './paint.js';
 import { signName } from './cottage.js';
 import * as T from 'three';
@@ -17,6 +19,7 @@ const look = (n, up) =>
     .invert();
 const ease = (x) => x * x * (3 - 2 * x);
 export function init(canvas, labels, events) {
+  const compactGPU = matchMedia('(pointer:coarse)').matches || innerWidth < 680;
   const r = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -37,7 +40,7 @@ export function init(canvas, labels, events) {
   const rim = new T.DirectionalLight('#cff0ff', 1.46);
   rim.position.set(6, 4, -6);
   const sh = light.shadow;
-  sh.mapSize.set(2048, 2048);
+  sh.mapSize.setScalar(compactGPU ? 1024 : 2048);
   Object.assign(sh.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 53 });
   sh.camera.updateProjectionMatrix();
   sh.normalBias = 0.023;
@@ -47,7 +50,48 @@ export function init(canvas, labels, events) {
   fill.position.set(1, -8, 3);
   scene.add(hemi, light, rim, fill);
   const sky = makeSky(),
-    { sites, obstacles, boat, effects } = makeWorld(world);
+    { sites, obstacles, boat, effects, terrain, pickDeck, waterSurface, season } = makeWorld(world);
+  const nav = navigation(obstacles);
+  const fade = { value: new T.Vector4() },
+    sizeBuffer = new T.Vector2();
+  // Fade obstructions only in front of the walking avatar, even for merged canopies.
+  const patched = new Map();
+  world.traverse((o) => {
+    if (!o.isMesh || o.material.transparent || o === terrain || o === waterSurface) return;
+    // Geometry batches also include small props. Only trees and buildings occlude the avatar.
+    if (o.parent.name !== 'grove' && o.parent.userData.site === undefined) return;
+    const original = o.material;
+    if (patched.has(original)) {
+      o.material = patched.get(original);
+      return;
+    }
+    const m = original.clone();
+    m.onBeforeCompile = original.onBeforeCompile;
+    m.customProgramCacheKey = original.customProgramCacheKey;
+    // Keep evening windows and the dynamic nameplate bound to their live materials.
+    if (!original.vertexColors && !original.alphaTest) return;
+    o.material = m;
+    patched.set(original, m);
+    const compile = m.onBeforeCompile,
+      key = m.customProgramCacheKey();
+    m.onBeforeCompile = function (s, r) {
+      compile.call(m, s, r);
+      s.uniforms.avatarCut = fade;
+      s.fragmentShader =
+        'uniform vec4 avatarCut;\n' +
+        s.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `
+        #include <clipping_planes_fragment>
+        if (avatarCut.z>0. && 1./gl_FragCoord.w < avatarCut.w){
+          float d=length((gl_FragCoord.xy-avatarCut.xy)*vec2(1.44,.94))/avatarCut.z;
+          if(d<1.38 && fract(dot(gl_FragCoord.xy,vec2(.75488,.56984)))>.075+.925*smoothstep(.86,1.38,d))discard;
+        }`,
+        );
+    };
+    m.customProgramCacheKey = () => key + '-screen';
+  });
+
   const player = group(world);
   const hero = astronaut(player);
   const footShadow = new T.Mesh(
@@ -104,7 +148,13 @@ export function init(canvas, labels, events) {
     h = innerHeight;
     asp = w / h;
     mobile = w < 680;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, Math.sqrt(2450000 / (w * h)), 2));
+    r.setPixelRatio(
+      Math.min(
+        window.devicePixelRatio || 1,
+        Math.sqrt((compactGPU ? 1100000 : 2200000) / (w * h)),
+        compactGPU ? 1.55 : 2,
+      ),
+    );
     r.setSize(w, h, false);
     camera.aspect = asp;
     camera.updateProjectionMatrix();
@@ -156,6 +206,27 @@ export function init(canvas, labels, events) {
     moveCamera(walk ? actor : quat());
     events.mode(walk);
   }
+  function visit(i) {
+    const site = outlooks[i];
+    if (!site) return;
+    const origin = site.n || at(site.x, site.y);
+    const portrait = asp < 0.78;
+    const goal =
+      portrait && i === 0
+        ? at(-0.21, 10.52)
+        : portrait && i === 1
+          ? at(-0.31, 9.21)
+          : site.target || at(...site.towards);
+    homeView = null;
+    follow = true;
+    focus = -1;
+    heading = i === 0 ? -0.58 : i === 1 ? 0.36 : i === 2 ? -0.46 : 0;
+    setNear(-1);
+    pitch = site.pitch;
+    zoom = portrait ? (i === 0 ? 0.89 : 1.02) : site.zoom;
+    moveCamera(look(origin, goal), 0.94, true);
+    events.mode(true);
+  }
   function focusSite(i) {
     if (!homeView) homeView = { zoom, pitch, heading, near, view: view.clone(), actor: actor.clone() };
     focus = i;
@@ -201,14 +272,21 @@ export function init(canvas, labels, events) {
   }
   function screen(x, y) {
     ray.setFromCamera(ndc.set((2 * x) / w - 1, 1 - (2 * y) / h), camera);
-    const hit = ray.ray.intersectSphere(new T.Sphere(v(), R), v());
+    const terrainHit = ray.intersectObjects([terrain, waterSurface, pickDeck], false)[0];
+    const hit = terrainHit?.point;
     const meshes = ray.intersectObjects(sites, true);
     if (meshes.length && (!hit || meshes[0].distance < ray.ray.origin.distanceTo(hit) + 0.15)) {
       let node = meshes[0].object;
       while (node && node.userData.site === undefined) node = node.parent;
       if (node) return node.userData.site;
     }
-    return hit ? hit.normalize().applyQuaternion(view.clone().invert()) : null;
+    if (!hit) return null;
+    const local = hit.normalize().applyQuaternion(view.clone().invert());
+    if (terrainHit.object === pickDeck) {
+      const [x, y] = chart(local);
+      return y > 0 ? at(x, BRIDGE) : at(PIER, Math.max(-7.12, y));
+    }
+    return local;
   }
   function distance() {
     const a = [...contacts.values()];
@@ -254,7 +332,11 @@ export function init(canvas, labels, events) {
       picked = hit;
       return;
     }
-    if (follow && hit) auto = hit;
+    if (follow && hit && !flight) {
+      const n = front.clone().applyQuaternion(actor.clone().invert());
+      const points = nav.route(n, hit);
+      auto = points.length ? points : null;
+    }
   });
   canvas.addEventListener('pointercancel', (e) => {
     picked = -1;
@@ -275,36 +357,32 @@ export function init(canvas, labels, events) {
       y = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown') + stick[1];
     if (x || y) auto = null;
     if (auto) {
-      let q = auto.clone().applyQuaternion(actor);
-      if (q.z > 0.99989) auto = null;
-      else {
+      let q = auto[0].clone().applyQuaternion(actor);
+      if (q.z > 0.999995) {
+        auto.shift();
+        if (!auto.length) auto = null;
+      } else {
         x = q.x;
         y = q.y;
       }
     }
     let vel = Math.hypot(x, y);
     let normal = front.clone().applyQuaternion(actor.clone().invert());
-    if (vel > 0.01) {
+    if (vel > (auto ? 0.001 : 0.01)) {
       let a =
         (((keys.has('ShiftLeft') || keys.has('ShiftRight') ? 5.8 : 3.72) * dt) / R) *
         (auto ? 1 : Math.min(vel, 1));
       let delta = v(x, y, 0).normalize().applyQuaternion(actor.clone().invert());
-      let next = normal.clone().addScaledVector(delta, a).normalize();
-      for (const o of obstacles) {
-        const limit = (o.size + 0.164) / R;
-        if (next.distanceToSquared(o.n) < limit * limit) {
-          let side = dir(o.n, next);
-          next.copy(o.n).multiplyScalar(Math.cos(limit)).addScaledVector(side, Math.sin(limit));
-        }
-      }
+      const next = nav.step(normal, delta, a * R);
+      if (next === normal || next.distanceToSquared(normal) < 1e-12) vel = 0;
       if (auto && next.distanceToSquared(normal) < 0.00000017) auto = null;
       actor.multiply(quat().setFromUnitVectors(next, normal));
       normal.copy(next);
-      stepTime += dt * 13;
+      if (vel > 0) stepTime += dt * 13;
       let t = Math.atan2(x, -y) - heading;
       heading += Math.atan2(Math.sin(t), Math.cos(t)) * (1 - Math.exp(-16 * dt));
     }
-    moving += (Number(vel > 0.01) - moving) * (1 - Math.exp(-18 * dt));
+    moving += (Number(vel > (auto ? 0.001 : 0.01)) - moving) * (1 - Math.exp(-18 * dt));
     view.copy(actor);
     let id = -1,
       best = 100;
@@ -315,8 +393,11 @@ export function init(canvas, labels, events) {
         best = d;
       }
     }
+    const [u, w] = chart(normal);
+    if ((Math.abs(u) < 2.66 && w > 4.63 && w < 8.36) || (Math.abs(u) < 1.76 && w < -4.18)) id = -1;
     setNear(id);
   }
+  let cameraLift = 0;
   function pose(dt, tm) {
     let lift = 0;
     if (flight) {
@@ -352,14 +433,7 @@ export function init(canvas, labels, events) {
         .invert()
         .multiply(quat().setFromAxisAngle(Y, -0.151 * peek)),
       n = front.clone().applyQuaternion(local);
-    // The disk is tangent to the sphere. Correct the ground altitude out to the last course.
-    const radius = n.distanceTo(front) * R;
-    const paving = 0.105 + 0.081 * clamp((1 - radius) * 3, 0, 1) - 0.056 * clamp((radius - 1) / 0.82, 0, 1);
-    const elev = mix(
-      paving + (radius * radius) / (2 * R),
-      0.055,
-      ease(clamp((radius - 1.778) / 0.246, 0, 1)),
-    );
+    const elev = floor(n);
     player.position.copy(n).multiplyScalar(R + elev + lift);
     footShadow.position.y = 0.024 - lift;
     footShadow.material.opacity = 0.62 / (1 + lift * 3);
@@ -385,16 +459,29 @@ export function init(canvas, labels, events) {
         : Math.max(10.65, 7.99 / (asp - clamp(w * 0.405, 366, 456) / h)),
       dist = mix(12.4, visitDistance, peek) / sZoom;
     const angle = mix(pitch, 0.68, peek);
+    cameraLift = mix(
+      cameraLift,
+      elev * (1 - peek) + lift * 0.36,
+      still.matches ? 1 : 1 - Math.exp(-11 * dt),
+    );
     const fov = mix(32, mix(46, 41, peek), k);
     camera.fov = fov;
     camera.up.copy(Y);
     let startDist =
       R /
       Math.sin(
-        Math.atan(Math.min(0.788, asp * (w < 630 ? 0.737 : 0.734)) * Math.tan((fov * PI) / 360) * sZoom),
+        Math.atan(
+          Math.min(h < 520 ? 0.605 : 0.656, asp * (w < 630 ? 0.737 : 0.734)) *
+            Math.tan((fov * PI) / 360) *
+            sZoom,
+        ),
       );
-    camera.position.set(0, -Math.cos(angle) * dist * k, mix(startDist, R + Math.sin(angle) * dist, k));
-    camera.lookAt(tempCam.set(0, k * mix(1, 1.81, peek), k * (R + 0.37)));
+    camera.position.set(
+      0,
+      -Math.cos(angle) * dist * k,
+      mix(startDist, R + cameraLift + Math.sin(angle) * dist, k),
+    );
+    camera.lookAt(tempCam.set(0, k * mix(1, 1.81, peek), k * (R + cameraLift + 0.37)));
     const x = mobile ? 0 : clamp(w * 0.405, 366, 456) / 2;
     camera.setViewOffset(
       w,
@@ -405,6 +492,23 @@ export function init(canvas, labels, events) {
       h,
     );
     camera.updateMatrixWorld();
+    fade.value.z = 0;
+    if (follow && !flight && focus < 0 && k > 0.9) {
+      const centre = n
+        .clone()
+        .multiplyScalar(R + elev + 0.91)
+        .applyQuaternion(view)
+        .applyMatrix4(camera.matrixWorldInverse);
+      const depth = -centre.z;
+      centre.applyMatrix4(camera.projectionMatrix);
+      r.getDrawingBufferSize(sizeBuffer);
+      fade.value.set(
+        (1 + centre.x) * sizeBuffer.x * 0.5,
+        (1 + centre.y) * sizeBuffer.y * 0.5,
+        (sizeBuffer.y * 0.52) / (depth * Math.tan((fov * PI) / 360)),
+        depth - 0.45,
+      );
+    }
   }
   const updatelabels = () => {
     if (focus >= 0 || paused) return;
@@ -449,7 +553,12 @@ export function init(canvas, labels, events) {
         if (Math.abs(center.y) < 0.132) {
           cy = h * (1 - center.y) * 0.5 + (center.y > 0.02 ? -1 : 1) * Math.min(0.126 * w, 74);
           cx = top.x < 0 ? W / 2 + 9 : w - W / 2 - 9;
-        } else cy = clamp(cy + (lower ? 1 : -1) * Math.min(40, 0.078 * w), 93, h - (w < 630 ? 151 : 96));
+        } else
+          cy = clamp(
+            cy + (lower ? 1 : -1) * Math.min(40, 0.078 * w),
+            93,
+            h - (w < 630 ? (h <= 680 ? 224 : 255) : 96),
+          );
       }
       if (!follow && !narrow && Math.abs(top.x) > 0.25 && Math.abs(center.y) > 0.25 && w > 890) {
         cx = clamp(cx + Math.sign(top.x) * Math.min(46, h * 0.057), W / 2 + 9, w - W / 2 - 9);
@@ -498,6 +607,7 @@ export function init(canvas, labels, events) {
     lastFrame = tm;
     pose(dt, tm);
     effects.tick(tm, modeMix > 0.2, still.matches);
+    season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
     if (
       need ||
       lastShadow.angleTo(view) > 0.001 ||
@@ -524,6 +634,7 @@ export function init(canvas, labels, events) {
   frame();
   return {
     signName,
+    visit,
     mode,
     focusSite,
     leaveSite,

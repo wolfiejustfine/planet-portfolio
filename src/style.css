@@ -1410,3 +1410,28 @@ blockquote {
     padding: 11px 13px;
   }
 }
+
+#modes #sights {color:#177969}
+#modes #sights:hover {background:#d7f6ec}
+.sights .catalogList button {min-height:72px}
+@media (max-width: 760px) {
+  #modes button {padding:0 10px; min-height:44px; gap:5px}
+  #modes .ico {width:18px}
+  #modes {max-width:calc(100vw - 10px)}
+  .sights .catalogList {grid-template-columns:1fr;gap:8px}
+  .sights .catalogList button {min-height:53px;padding:8px 14px}
+}
+@media (max-width: 365px) {
+  #modes button {padding:0 7px;font-size:12px}
+  #modes .ico {width:16px}
+}
+@media (max-height:520px) and (min-width:630px) {
+  .walking #enter {bottom:77px}
+}
+
+@media (max-width: 366px) {
+  #byline {font-size:10px}
+}
+@media (prefers-reduced-motion: reduce) {
+  button, .night, #tip, #mapImage {transition:none}
+}

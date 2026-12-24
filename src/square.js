@@ -25,7 +25,7 @@ const brass = '#ffb337',
 const pick = (colors) => colors[Math.floor(colors.length * r())];
 // Bob outputs this closed, untransformed mesh in Y-up coordinates.
 // Unpack the three standard geometry streams once, without an async asset fetch.
-function bobLamp() {
+export function bobLamp(lampBytes) {
   const view = new DataView(lampBytes.buffer, lampBytes.byteOffset, lampBytes.byteLength);
   const end = 20 + view.getUint32(12, true);
   const desc = JSON.parse(new TextDecoder().decode(lampBytes.subarray(20, end)));
@@ -52,7 +52,7 @@ function bobLamp() {
     return [g, [iron, brass, glow][p.material]];
   });
 }
-const lantern = bobLamp();
+const lantern = bobLamp(lampBytes);
 export function lamp(p, size = 1) {
   p.scale.setScalar(size);
   for (const [g, m] of lantern) mesh(p, g, m);
@@ -208,7 +208,7 @@ function guide(p) {
 export function furniture(garden, shadow, obstacles) {
   for (const [x, y, func, size] of [
     [-0.216, 0.103, bench, 0.452],
-    [0.094, 0.235, guide, 0.167],
+    [0.066, 0.216, guide, 0.167],
     [0.223, -0.102, bench, 0.449],
   ]) {
     const n = unit(x, y),

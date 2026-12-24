@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "test": "node tests/landscape.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { outlooks } from './terrain.js';
 import { init } from './engine.js';
 import { icon } from './icons.js';
 import { workshops, palettes } from './modules.js';
@@ -71,7 +72,8 @@ function hint(msg) {
   tipTimer = setTimeout(() => $('#tip').classList.remove('on'), 3600);
 }
 $$('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
-const symbol = (i) => '<span class="symbol" style="--c:' + sites[i][2] + '">' + icon(sites[i][1]) + '</span>';
+const symbol = (i) =>
+  '<span class="symbol" style="--c:' + sites[i][2] + '">' + icon(sites[i][1]) + '</span>';
 const labels = sites.map(([name, ic, color], i) => {
   const l = document.createElement('button');
   l.className = 'marker';
@@ -174,6 +176,45 @@ progress();
 night(data.night);
 palette(data.palette);
 $('#profile').onclick = () => openSite(0);
+$('#sights').onclick = chooseSpot;
+function chooseSpot() {
+  if (!engine) return;
+  leave();
+  const colors = ['#199fcd', '#bd6533', '#416bd1', '#299a70', '#d95183', '#218578'];
+  const icons = ['falls', 'bridge', 'sail', 'tree', 'flower', 'pine'];
+  show(
+    'catalog sights',
+    '<header><h2 id="modalName">Куда пойдём?</h2>' +
+      cross +
+      '</header><div class="catalogList">' +
+      outlooks
+        .map(
+          (o, i) =>
+            '<button data-spot="' +
+            i +
+            '" style="--tint:' +
+            colors[i] +
+            '"><span class="symbol" style="--c:' +
+            colors[i] +
+            '">' +
+            icon(icons[i]) +
+            '</span><span><b>' +
+            o.name +
+            '</b></span>' +
+            icon('next') +
+            '</button>',
+        )
+        .join('') +
+      '</div>',
+  );
+  $$('[data-spot]').forEach(
+    (button, i) =>
+      (button.onclick = () => {
+        dismiss();
+        engine.visit(i);
+      }),
+  );
+}
 $('#walk').onclick = () => walk(true);
 $('#overview').onclick = () => walk(false, true);
 $('#reset').onclick = () => walk(engine.walking, true);
@@ -241,6 +282,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.repeat) return;
+  if (code === 'KeyM') chooseSpot();
   if (code === 'KeyE' && engine.near >= 0) openSite(engine.near);
   if (code === 'KeyP') walk(!engine.walking, true);
   if (code === 'KeyR' || code === 'Escape') walk(false, true);
@@ -332,14 +374,17 @@ function gallery() {
 function help() {
   leave();
   const tips = [
-    ['Повернуть планету', 'Потяни мышью или пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
+    [
+      'Повернуть планету',
+      'Потяни мышью или пальцем. Для масштаба используй колесо, щипок или кнопки + и −.',
+    ],
     [
       'Открыть работу',
       'Нажми на здание, его название или цифру от 1 до 6. В меню «Все работы» можно выбрать любой проект.',
     ],
     [
       'Гулять',
-      'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. У входа нажми E или кнопку с названием здания.',
+      'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. Чтобы сразу попасть на мост, в лес или к причалу, открой «Места» или нажми M. У входа в здание нажми E.',
     ],
     ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
     [

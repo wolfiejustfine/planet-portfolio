@@ -1,3 +1,4 @@
+import { at, bank, loop, height } from './terrain.js';
 import * as T from 'three';
 import { PI, tau, v, R, dir, front, mesh, group, ground, cyl, rod, ball, special } from './shapes.js';
 import { dice, post, stone, paint, breeze } from './paint.js';
@@ -94,7 +95,12 @@ export function tree(p, typ, scale, detail) {
       if (detail)
         for (let k = 0; k < 8; k++) {
           const a = (k * tau) / 8 + j * 0.6;
-          const b = group(p, Math.cos(a) * w * 0.78, 0.6 + j * 0.385 + rand() * 0.17, Math.sin(a) * w * 0.78);
+          const b = group(
+            p,
+            Math.cos(a) * w * 0.78,
+            0.6 + j * 0.385 + rand() * 0.17,
+            Math.sin(a) * w * 0.78,
+          );
           b.rotateY(-a);
           b.rotateZ(0.43);
           cyl(b, c[j + 1], 0, 0, 0, 0.022, w * 0.347, w * 0.84, 6);
@@ -125,7 +131,7 @@ export function meadowDetails(world, paths, blocked, shadow, places, garden) {
     const start = pos.length / 3,
       base = n
         .clone()
-        .multiplyScalar(R - 0.008)
+        .multiplyScalar(R + height(n) - 0.018)
         .addScaledVector(side, offset);
     const tip = base
       .clone()
@@ -158,7 +164,9 @@ export function meadowDetails(world, paths, blocked, shadow, places, garden) {
       const a = r() * tau,
         side = e.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a));
       const lean = n.clone().cross(side);
-      const shade = new T.Color(['#88cf35', '#5da934', '#428a36', '#86b832', '#c3eb49'][Math.floor(r() * 5)]);
+      const shade = new T.Color(
+        ['#88cf35', '#5da934', '#428a36', '#86b832', '#c3eb49'][Math.floor(r() * 5)],
+      );
       ribbon(
         n,
         side,
@@ -188,6 +196,23 @@ export function meadowDetails(world, paths, blocked, shadow, places, garden) {
     const n = v(r() - 0.5, r() - 0.5, r() + 0.18).normalize();
     if (blocked(n, 0.093)) continue;
     tuft(n, 0.091 + 0.107 * r(), 5);
+  }
+  // Groups of longer blades break up the trail edges and the cut banks.
+  const wind = dice(931);
+  for (let i = 0; i < 720; i++) {
+    const n = loop(wind() * tau, (i % 2 ? 1 : -1) * (0.51 + wind() ** 2 * 0.78));
+    tuft(n, 0.088 + wind() * 0.116, 4);
+  }
+  for (let i = 0; i < 1520; i++) {
+    const x = (wind() - 0.5) * 6.46,
+      y = i % 2 ? 7.2 + wind() * 4.25 : -10.98 + wind() * 5.76;
+    const d = bank(x, y);
+    if (d < 0.19 || d > 0.86 || (Math.abs(x + 0.78) < 0.69 && y < 0)) continue;
+    tuft(at(x, y), 0.082 + wind() * 0.161, 4);
+  }
+  for (let i = 0; i < 925; i++) {
+    const n = v(wind() - 0.5, wind() - 0.5, -wind() - 0.025).normalize();
+    if (!blocked(n, 0.071)) tuft(n, 0.08 + 0.168 * wind(), 4);
   }
   const g = new T.BufferGeometry();
   for (let [key, data, size] of [

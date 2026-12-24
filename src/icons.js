@@ -1,4 +1,11 @@
 const paths = {
+ compass:'<circle cx="12" cy="12" r="9.5"/><path d="m16.6 7.4-3 6.2-6.2 3 3-6.2z"/>',
+ pine:'<path d="M12 2 5 11h3l-5 7h18l-5-7h3zM12 18v4"/>',
+ flower:'<circle cx="12" cy="12" r="2"/><path d="M9 8C5 0 19 0 15 8c8-4 8 9 0 8 4 8-10 8-6 0-8 1-8-12 0-8Z"/>',
+ sail:'<path d="m3 16 2 4h14l2-4zM11 3v10H4ZM14 6l6 7h-6Z"/>',
+ falls:'<path d="M3 4h7c4 0 4 6 4 11m-5 0V9q0-2-2-2H3m14-3h4m-3 3v7M3 19q2-3 5 0t5 0 5 0 3 0"/>',
+ bridge:'<path d="M2 14q10-8 20 0M3 9q9-8 18 0M5 8v11m14-11v11M12 6v4"/>',
+ tree:'<path d="M12 22v-8m-5 3a5 5 0 0 1-2-9 7 7 0 0 1 14 0 5 5 0 0 1-2 9Z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   moon: '<path d="M20.9 13A9 9 0 0 1 11 3a9 9 0 1 0 9.9 10Z"/><path d="M17 2v5m-2.5-2.5h5"/>',
   sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/>',
