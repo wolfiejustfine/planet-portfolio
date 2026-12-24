@@ -5,6 +5,8 @@ import { signName } from './cottage.js';
 import * as T from 'three';
 import { PI, R, v, front, dir, group, glow, clearGeometryCache } from './shapes.js';
 import { traveller } from './traveller.js';
+import { gait, WALK, RUN, WALK_SCALE } from './gait.js';
+import { silhouette } from './silhouette.js';
 import { places, turf, waterMat, makeWorld } from './world.js';
 import { makeSky } from './sky.js';
 const clamp = T.MathUtils.clamp,
@@ -23,6 +25,7 @@ export function init(canvas, labels, events) {
   const r = new T.WebGLRenderer({
     canvas,
     antialias: true,
+    stencil: true,
     alpha: true,
     powerPreference: 'high-performance',
   });
@@ -32,6 +35,7 @@ export function init(canvas, labels, events) {
   r.shadowMap.autoUpdate = false;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(32, 1, 0.1, 152);
+  scene.fog = new T.Fog('#bddffd', 90, 100);
   const world = group(scene),
     hemi = new T.HemisphereLight('#fff8df', '#bbdeff', 1.85);
   const light = new T.DirectionalLight('#fff4d7', 2.38);
@@ -55,48 +59,46 @@ export function init(canvas, labels, events) {
     }),
     { sites, obstacles, boat, effects, terrain, pickDeck, waterSurface, season, foliage } = makeWorld(world);
   const nav = navigation(obstacles);
-  const fade = { value: new T.Vector4() },
-    sizeBuffer = new T.Vector2();
-  // Fade obstructions only in front of the walking avatar, even for merged canopies.
-  const patched = new Map();
-  world.traverse((o) => {
-    if (!o.isMesh || o.material.transparent || o === terrain || o === waterSurface) return;
-    // Geometry batches also include small props. Only trees and buildings occlude the avatar.
-    if (o.parent.name !== 'grove' && o.parent.userData.site === undefined) return;
-    const original = o.material;
-    if (patched.has(original)) {
-      o.material = patched.get(original);
-      return;
-    }
-    const m = original.clone();
-    m.onBeforeCompile = original.onBeforeCompile;
-    m.customProgramCacheKey = original.customProgramCacheKey;
-    // Keep evening windows and the dynamic nameplate bound to their live materials.
-    if (!original.vertexColors && !original.alphaTest) return;
-    o.material = m;
-    patched.set(original, m);
-    const compile = m.onBeforeCompile,
-      key = m.customProgramCacheKey();
-    m.onBeforeCompile = function (s, r) {
-      compile.call(m, s, r);
-      s.uniforms.avatarCut = fade;
-      s.fragmentShader =
-        'uniform vec4 avatarCut;\n' +
-        s.fragmentShader.replace(
-          '#include <clipping_planes_fragment>',
-          `
-        #include <clipping_planes_fragment>
-        if (avatarCut.z>0. && 1./gl_FragCoord.w < avatarCut.w){
-          float d=length((gl_FragCoord.xy-avatarCut.xy)*vec2(1.44,.94))/avatarCut.z;
-          if(d<1.38 && fract(dot(gl_FragCoord.xy,vec2(.75488,.56984)))>.075+.925*smoothstep(.86,1.38,d))discard;
+  // A single, non-pickable rim follows the active door, even at night.
+  const threshold = new T.Mesh(
+    new T.PlaneGeometry(1.68, 1.96),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 p;
+        void main(){
+          p = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
         }`,
-        );
-    };
-    m.customProgramCacheKey = () => key + '-screen';
-  });
-
+      fragmentShader: `
+        varying vec2 p;
+        void main(){
+          vec2 q = abs(p) - vec2(.413,.548);
+          float border = abs(length(max(q,0.)) + min(max(q.x,q.y),0.) - .072);
+          float edge = 1. - smoothstep(.005,.031,border);
+          float halo = 1. - smoothstep(0.,.23,border);
+          gl_FragColor = vec4(mix(vec3(1.,.66,.25),vec3(1.,.98,.76),edge),
+                              .64*edge + .32*halo*halo);
+        }`,
+    }),
+  );
+  threshold.raycast = () => {};
   const player = group(world);
   const hero = traveller(player);
+  const outline = silhouette(player);
+  const stride = gait();
+  const lastDirection = new T.Vector2();
+  const probe = v();
+  // Sample the same walkable deck or terrain used for collisions. Express
+  // each sole's height in rig space, with a limit for abrupt edges.
+  function support(x, z, yaw) {
+    const s = player.scale.y, radius = player.position.length();
+    const c = Math.cos(yaw), d = Math.sin(yaw);
+    probe.set(c * x + d * z, 0, c * z - d * x)
+      .applyQuaternion(player.quaternion).multiplyScalar(s).add(player.position).normalize();
+    return clamp((R + floor(probe) - radius) / s, -0.105, 0.105);
+  }
   const footShadow = new T.Mesh(
     new T.PlaneGeometry(1.04, 0.74),
     new T.MeshBasicMaterial({
@@ -131,8 +133,6 @@ export function init(canvas, labels, events) {
     modeMix = 0,
     peek = 0,
     stick = [0, 0],
-    stepTime = 0,
-    moving = 0,
     heading = PI,
     auto = null,
     aim = null,
@@ -174,6 +174,7 @@ export function init(canvas, labels, events) {
   resize();
   function setNight(val) {
     night = val;
+    scene.fog.color.set(val ? '#46568a' : '#bddffd');
     effects.night(val);
     hemi.color.set(val ? '#acbcff' : '#fff8df');
     hemi.groundColor.set(val ? '#8a6ac0' : '#bbdeff');
@@ -193,6 +194,8 @@ export function init(canvas, labels, events) {
   let homeView = null,
     movementRemainder = 0;
   function moveCamera(goal, dur = 0.74, go = false) {
+    stride.reset();
+    lastDirection.set(0, 0);
     aim = null;
     labels.forEach((label) => label.classList.remove('hot'));
     canvas.style.cursor = follow ? 'crosshair' : 'grab';
@@ -349,6 +352,7 @@ export function init(canvas, labels, events) {
     canvas.setPointerCapture(e.pointerId);
     contacts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     cursor = contacts.size === 1 ? { x: e.clientX, y: e.clientY } : null;
+    if (auto) stride.speed = 0;
     auto = null;
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -405,30 +409,45 @@ export function init(canvas, labels, events) {
       let q = auto[0].clone().applyQuaternion(actor);
       if (q.z > 0.999995) {
         auto.shift();
-        if (!auto.length) auto = null;
+        if (!auto.length) {
+          auto = null;
+          stride.speed = 0;
+        }
       } else {
         x = q.x;
         y = q.y;
       }
     }
-    let vel = Math.hypot(x, y);
-    let normal = front.clone().applyQuaternion(actor.clone().invert());
-    if (vel > (auto ? 0.001 : 0.01)) {
-      posing = false;
-      let a =
-        (((keys.has('ShiftLeft') || keys.has('ShiftRight') ? 5.8 : 3.72) * dt) / R) *
-        (auto ? 1 : Math.min(vel, 1));
-      let delta = v(x, y, 0).normalize().applyQuaternion(actor.clone().invert());
-      const next = nav.step(normal, delta, a * R);
-      if (next === normal || next.distanceToSquared(normal) < 1e-12) vel = 0;
-      if (auto && next.distanceToSquared(normal) < 0.00000017) auto = null;
-      actor.multiply(quat().setFromUnitVectors(next, normal));
-      normal.copy(next);
-      if (vel > 0) stepTime += dt * 13;
-      let t = Math.atan2(x, -y) - heading;
-      heading += Math.atan2(Math.sin(t), Math.cos(t)) * (1 - Math.exp(-16 * dt));
+    const input = Math.hypot(x, y);
+    const active = input > (auto ? 0.001 : 0.01);
+    const pace = keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN : WALK;
+    const target = active ? pace * (auto ? 1 : Math.min(input, 1)) : 0;
+    if (active) lastDirection.set(x / input, y / input);
+    let distance = stride.pace(target, dt);
+    if (auto) {
+      // Never coast past a tap target or over a path corner.
+      distance = active ? Math.min(input * R, distance) : 0;
     }
-    moving += (Number(vel > (auto ? 0.001 : 0.01)) - moving) * (1 - Math.exp(-18 * dt));
+    const inverse = actor.clone().invert();
+    const normal = front.clone().applyQuaternion(inverse);
+    let travelled = 0;
+    if (distance > 0) {
+      posing = false;
+      const delta = v(lastDirection.x, lastDirection.y, 0).applyQuaternion(inverse);
+      const next = nav.step(normal, delta, distance);
+      travelled = normal.distanceTo(next) * (R + floor(normal));
+      if (travelled < 0.00001) {
+        stride.speed = travelled = 0;
+        auto = null;
+      } else {
+        const actual = next.clone().applyQuaternion(actor);
+        const t = Math.atan2(actual.x, -actual.y) - heading;
+        heading += Math.atan2(Math.sin(t), Math.cos(t)) * (1 - Math.exp(-16 * dt));
+        actor.multiply(quat().setFromUnitVectors(next, normal));
+        normal.copy(next);
+      }
+    }
+    stride.advance(travelled, dt);
     view.copy(actor);
     let id = -1,
       best = 100;
@@ -467,7 +486,7 @@ export function init(canvas, labels, events) {
         movement(step);
         movementRemainder -= step;
       }
-    } else moving = 0;
+    } else stride.reset();
     if (still.matches) tm = 0;
     const damping = still.matches ? 1 : 1 - Math.exp(-7.3 * dt);
     sZoom = mix(sZoom, zoom, damping);
@@ -479,11 +498,11 @@ export function init(canvas, labels, events) {
       n = front.clone().applyQuaternion(local);
     const elev = floor(n);
     player.position.copy(n).multiplyScalar(R + elev + lift);
-    player.scale.setScalar(mix(1.13, 0.76, modeMix));
+    player.scale.setScalar(mix(1.13, WALK_SCALE, modeMix));
     footShadow.position.y = 0.024 - lift / player.scale.y;
     footShadow.material.opacity = 0.62 / (1 + lift * 3);
     player.quaternion.copy(local).multiply(quat().setFromAxisAngle(X, PI / 2));
-    hero.pose(tm, stepTime, moving, heading);
+    hero.pose(tm, stride.phase, stride.weight, heading, stride.run, follow && !flight ? support : null);
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
 
@@ -531,28 +550,22 @@ export function init(canvas, labels, events) {
       h,
       peek * x,
       peek * (mobile ? h * (h < 611 ? 0.3 : 0.228) : 0) +
-        h * 0.016 * (1 - k) +
+        h * 0.016 * (1 - k) -
+        h * (mobile || h < 520 ? 0.018 : 0.049) * k * (1 - composition) * (1 - peek) +
         composition * h * (asp < 0.78 ? (h < 700 ? 0.092 : 0.06) : 0),
       w,
       h,
     );
     camera.updateMatrixWorld();
-    fade.value.z = 0;
-    if (follow && !flight && focus < 0 && k > 0.9) {
-      const centre = n
-        .clone()
-        .multiplyScalar(R + elev + 0.91)
-        .applyQuaternion(world.quaternion)
-        .applyMatrix4(camera.matrixWorldInverse);
-      const depth = -centre.z;
-      centre.applyMatrix4(camera.projectionMatrix);
-      r.getDrawingBufferSize(sizeBuffer);
-      fade.value.set(
-        (1 + centre.x) * sizeBuffer.x * 0.5,
-        (1 + centre.y) * sizeBuffer.y * 0.5,
-        (sizeBuffer.y * 0.52) / (depth * Math.tan((fov * PI) / 360)),
-        depth - 0.45,
-      );
+    // Let distant vegetation fade into the sky without fogging the globe
+    // in overview or washing out the portfolio when opening a project.
+    scene.fog.near = camera.position.distanceTo(tempCam) + 2.35 + 10 * (1 - k) + 4 * peek;
+    scene.fog.far = scene.fog.near + 8.5;
+    outline.visible = follow && !flight && focus < 0 && k > 0.9;
+    threshold.visible = outline.visible && near >= 0;
+    if (threshold.visible && threshold.parent !== sites[near]) {
+      sites[near].add(threshold);
+      threshold.position.set(0, 0.815, near === 2 ? 1.605 : 1.31);
     }
   }
   const updatelabels = () => {
@@ -644,7 +657,7 @@ export function init(canvas, labels, events) {
       heading: target.heading ?? heading,
       zoom: target.zoom ?? zoom,
       posing,
-      stepTime,
+      stepTime: stride.phase,
       cameraLift,
       aspect: asp,
     };
@@ -658,9 +671,9 @@ export function init(canvas, labels, events) {
     zoom = sZoom = posing && saved.aspect !== asp ? portraitZoom() : (saved?.zoom ?? 1);
     pitch = saved?.pitch ?? 0.794;
     heading = saved?.heading ?? PI;
-    stepTime = saved?.stepTime ?? 0;
+    stride.phase = saved?.stepTime ?? PI / 2;
     cameraLift = saved?.cameraLift ?? 0;
-    moving = movementRemainder = peek = 0;
+    movementRemainder = peek = 0;
     modeMix = Number(follow);
     composition = Number(posing);
     view.copy(saved?.view || quat());
@@ -683,6 +696,8 @@ export function init(canvas, labels, events) {
   still.addEventListener('change', invalidate);
   document.fonts.ready.then(invalidate);
   function resetInput() {
+    stride.reset();
+    lastDirection.set(0, 0);
     keys.clear();
     contacts.clear();
     cursor = aim = null;
@@ -713,7 +728,7 @@ export function init(canvas, labels, events) {
       !contacts.size &&
       !keys.size &&
       !auto &&
-      moving < 0.001 &&
+      stride.weight < 0.001 &&
       !stick[0] &&
       !stick[1] &&
       Math.abs(zoom - sZoom) < 0.002 &&
@@ -734,7 +749,7 @@ export function init(canvas, labels, events) {
       (zoomChanging && Math.abs(zoom - sZoom) < 0.002) ||
       lastShadow.angleTo(world.quaternion) > 0.001 ||
       flight ||
-      moving > 0.1 ||
+      stride.weight > 0.001 ||
       Math.abs(peek - Math.round(peek)) > 0.01
     ) {
       r.shadowMap.needsUpdate = true;
@@ -795,6 +810,7 @@ export function init(canvas, labels, events) {
     },
     pause(v) {
       paused = v;
+      stride.reset();
       keys.clear();
       stick = [0, 0];
       auto = null;

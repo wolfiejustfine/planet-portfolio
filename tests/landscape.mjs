@@ -18,6 +18,7 @@ import {
   outlooks,
 } from '../src/terrain.js';
 import { navigation } from '../src/navigation.js';
+import { WALK, RUN } from '../src/gait.js';
 import { arc, front, dir } from '../src/shapes.js';
 
 const nav = navigation(anchors.map((n) => ({ n, size: 1.885 })));
@@ -39,7 +40,8 @@ for (const n of anchors) {
   const door = arc(n, front, 3.06 / (R * n.angleTo(front)));
   assert.ok(nav.free(door));
 }
-for (const pace of [0.48, 3.72, 5.8]) {
+const speeds = [0.48, WALK, 3.72, RUN, 5.8];
+for (const pace of speeds) {
   for (const sign of [-1, 1]) {
     let n = at(-2.2 * sign, BRIDGE);
     const end = at(2.2 * sign, BRIDGE);
@@ -79,5 +81,5 @@ for (const kind of ['tree', 'rock']) {
   assert.ok(q.distanceTo(n) * R > 0.61);
 }
 console.log(
-  'OK · terrain seam, 1000 river/trail samples, outlooks, doors, 6 crossings, banks, pier, trees and rocks',
+  `OK · terrain seam, 1000 river/trail samples, outlooks, doors, ${speeds.length * 2} crossings, banks, pier, trees and rocks`,
 );

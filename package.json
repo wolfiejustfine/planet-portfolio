@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/landscape.mjs && node tests/geometry.mjs",
+    "test": "node tests/landscape.mjs && node tests/geometry.mjs && node tests/gait.mjs",
     "test:mobile": "node tests/mobile-perf.cjs",
     "test:quality": "node tests/mobile-quality.cjs",
     "test:touch": "node tests/mobile-input.cjs",
     "test:visits": "node tests/visits.cjs",
     "test:browser": "node tests/venues.cjs",
+    "test:gameplay": "node tests/gameplay.cjs",
     "start": "node server.mjs"
   },
   "dependencies": {

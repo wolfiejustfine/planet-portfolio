@@ -4,7 +4,7 @@ const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const previous = process.argv[2],
+const previous = process.argv[2] === '--current' ? null : process.argv[2],
   report = process.argv[3],
   runs = Number(process.argv[4] || 3);
 const files = previous

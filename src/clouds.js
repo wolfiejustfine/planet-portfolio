@@ -70,7 +70,7 @@ export function cloudBelt(scene, onLoad) {
     lens: { value: null },
     edge: { value: 0 },
     inverseDistance: { value: 0 },
-    wind: { value: 0 },
+    drift: { value: new T.Vector2() },
     walk: { value: 0 },
     night: { value: 0 },
   };
@@ -85,13 +85,14 @@ export function cloudBelt(scene, onLoad) {
     vertexShader: `
    uniform vec3 axis, right, up;
    uniform mat4 lens;
-   uniform float edge, inverseDistance, wind, walk;
+   uniform float edge, inverseDistance, walk;
+   uniform vec2 drift;
    varying vec2 tex;
    varying float distant;
    void main(){
     tex=uv;
     distant=position.z;
-    float angle=position.x+wind*(1.-distant*.53);
+    float angle=position.x+mix(drift.x,drift.y,distant);
     float phi=edge+position.y*inverseDistance*mix(.81,1.,walk);
     vec3 outward=right*sin(angle)+up*cos(angle);
     vec3 ray=axis*cos(phi)+outward*sin(phi);
@@ -134,7 +135,11 @@ export function cloudBelt(scene, onLoad) {
     uniforms.edge.value = Math.asin(R / distance);
     uniforms.inverseDistance.value = 1 / distance;
     uniforms.lens.value = camera.projectionMatrix;
-    uniforms.wind.value = 0.043 * Math.sin(time * 0.074) - 0.18 * breeze.x;
+    // Keep the distant layer nearly fixed in azimuth during a turn. Both
+    // layers still follow the projected tangent, including pitch and zoom.
+    const wind = 0.043 * Math.sin(time * 0.074);
+    const parallax = breeze.x * (1 - 0.84 * walk);
+    uniforms.drift.value.set(wind - 0.18 * parallax, wind * 0.47 - 0.054 * parallax);
     uniforms.walk.value = walk;
     uniforms.night.value = Number(dark);
   };

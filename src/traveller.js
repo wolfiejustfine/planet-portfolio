@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { stanceDuration } from './gait.js';
 import { tau, v, group, mesh, bake, ball, box, cyl, hoop, rod, glow } from './shapes.js';
 
 const skin = '#cd7951',
@@ -242,8 +243,9 @@ function arm(side) {
     12,
   );
   cyl(upper, cuff, 0, -0.157, 0, 0.086, 0.084, 0.025, 12);
+  const forearm = group();
   form(
-    upper,
+    forearm,
     skin,
     [
       [-0.326, 0.051, 0.056, 0.024],
@@ -252,14 +254,19 @@ function arm(side) {
     ],
     12,
   );
-  cyl(upper, metal, 0, -0.316, 0.023, 0.058, 0.057, 0.058, 12);
+  cyl(forearm, metal, 0, -0.316, 0.023, 0.058, 0.057, 0.058, 12);
   if (side < 0) {
-    box(upper, '#22435c', -0.053, -0.316, 0.032, 0.026, 0.067, 0.067, 0.012);
-    box(upper, '#58d4df', -0.067, -0.316, 0.032, 0.006, 0.038, 0.038);
+    box(forearm, '#22435c', -0.053, -0.316, 0.032, 0.026, 0.067, 0.067, 0.012);
+    box(forearm, '#58d4df', -0.067, -0.316, 0.032, 0.006, 0.038, 0.038);
   }
-  ball(upper, cheek, 0, -0.39, 0.049, 0.063, 0.078, 0.073, 12);
-  ball(upper, skin, -side * 0.044, -0.381, 0.095, 0.028, 0.044, 0.034, 9);
-  return bake(upper);
+  ball(forearm, cheek, 0, -0.39, 0.049, 0.063, 0.078, 0.073, 12);
+  ball(forearm, skin, -side * 0.044, -0.381, 0.095, 0.028, 0.044, 0.034, 9);
+  bake(upper);
+  bake(forearm);
+  const elbow = group(upper, 0, -0.165, 0);
+  forearm.position.y = 0.165;
+  elbow.add(forearm);
+  return { upper, elbow, forearm };
 }
 function leg(side) {
   const thigh = group(null, side * 0.099, 0.539, 0);
@@ -318,6 +325,7 @@ function leg(side) {
     box(shin, ivory, 0, -0.224 - dz * 0.53, 0.081 + dz, 0.111, 0.018, 0.018, 0.007);
   bake(thigh);
   bake(shin);
+  shin.name = side > 0 ? 'rightShin' : 'leftShin';
   thigh.add(shin);
   return { thigh, shin };
 }
@@ -334,41 +342,60 @@ export function traveller(parent) {
     legs = [leg(-1), leg(1)],
     lantern = makeLantern();
   lantern.position.set(0.007, -0.411, 0.05);
-  arms[1].add(lantern);
-  body.add(head, ...arms, legs[0].thigh, legs[1].thigh);
-  function pose(time, phase, weight, heading) {
+  arms[1].forearm.add(lantern);
+  body.add(head, arms[0].upper, arms[1].upper, legs[0].thigh, legs[1].thigh);
+  function pose(time, phase, weight, heading, run = 0, ground = null) {
     const stride = Math.cos(phase) * weight;
     const sway = Math.sin(phase) * weight;
-    body.rotation.y = heading + 0.044 * stride;
+    body.rotation.y = heading + 0.065 * stride;
     let sole = Infinity;
     head.rotation.set(
       -0.036 + 0.022 * Math.sin(time * 2.1),
       -0.052 * stride + 0.049 * Math.sin(time * 1.14),
       0.023 * Math.sin(time * 1.63),
     );
+    const stance = stanceDuration(run);
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1;
-      arms[i].rotation.set(
-        side * stride * (i ? 0.33 : 0.56) - 0.07,
+      const arm = arms[i];
+      arm.upper.rotation.set(
+        side * stride * (i ? 0.29 : 0.66 + run * 0.19) - 0.07,
         0,
-        side * (0.294 + 0.035 * weight),
+        side * (0.294 + 0.05 * weight),
         'ZXY',
       );
-      // Bend the knee on the forward swing. Follow the lower of the two soles
-      // so the stride stays planted at intermediate walking speeds too.
-      const swing = Math.max(0, -side * sway);
-      const hip = -side * stride * 0.61 - 0.11 * weight - 0.66 * swing;
-      const knee = 0.11 * weight + 1.54 * swing;
-      legs[i].thigh.rotation.x = hip;
-      legs[i].shin.rotation.x = knee;
+      arm.elbow.rotation.x = i ? -0.18 * weight : -0.46 * weight - 0.31 * stride - 0.28 * run;
+      // One leg supports while the other recovers. At a run the same
+      // planted distance takes up less time, leaving a short flight.
+      const t = (phase / Math.PI + i + 1 - (1 - stance) / 2) % 2;
+      const u = Math.max(0, (t - stance) / (2 - stance));
+      const swing = weight * Math.sin(Math.PI * u);
+      // Nearly linear heel-to-toe roll on the ground, eased return in air.
+      const n = t / stance - 0.5;
+      const reach = weight * (t <= stance
+        ? 0.108 + n * (1.48 + n * (0.118 + 0.28 * n))
+        : 0.9125 - 1.55 * u * u * (3 - 2 * u));
+      const knee = 0.16 * weight + (1.60 + 0.25 * run) * swing;
+      const hip = reach - 0.64 * knee + 0.22 * swing;
       const tilt = hip + knee,
         tip = Math.sin(tilt);
-      const ankle = 0.539 - 0.193 * Math.cos(hip);
-      sole = Math.min(sole, ankle - 0.345 * Math.cos(tilt) - 0.046 * tip - 0.132 * Math.abs(tip));
+      const { thigh, shin } = legs[i];
+      thigh.rotation.x = hip;
+      shin.rotation.x = knee;
+      const z = -0.193 * Math.sin(hip) - 0.345 * tip + 0.046 * Math.cos(tilt);
+      const rise = ground ? ground(thigh.position.x, z, body.rotation.y) : 0;
+      thigh.position.y = 0.539 + 0.6 * rise;
+      const ankle = thigh.position.y - 0.193 * Math.cos(hip);
+      const foot = Math.max(
+        0.345 * Math.cos(tilt) + 0.132 * Math.abs(tip),
+        0.336 * Math.cos(tilt) + 0.151 * Math.abs(tip),
+      ) + 0.046 * tip;
+      sole = Math.min(sole, ankle - foot - rise);
     }
-    body.position.y = 0.006 - sole + 0.004 * Math.sin(time * 2.7) * (1 - weight);
-    lantern.quaternion.copy(arms[1].quaternion).invert();
-    lantern.rotateX(0.12 * sway + 0.025 * Math.sin(time * 1.68));
+    const flight = Math.max(0, 1 - (Math.sin(phase) / Math.max(0.001, Math.cos(stance * Math.PI / 2))) ** 2);
+    body.position.y = 0.006 - sole + 0.059 * run * flight + 0.004 * Math.sin(time * 2.7) * (1 - weight);
+    lantern.quaternion.copy(arms[1].upper.quaternion).multiply(arms[1].elbow.quaternion).invert();
+    lantern.rotateX(0.095 * sway - 0.036 * stride + 0.025 * Math.sin(time * 1.68));
   }
   return { pose };
 }
