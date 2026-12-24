@@ -1,3 +1,5 @@
+import { createAtlas } from './atlas.js';
+import { destinations, guestProject } from './guests.js';
 import { outlooks } from './terrain.js';
 import { init } from './engine.js';
 import { icon } from './icons.js';
@@ -34,6 +36,7 @@ if (config.content)
   } catch {}
 const storageKey = 'planet.course.v1.' + (embedded.copyID || 'demo');
 function exportPlanet() {
+  if (data !== owner) return;
   const { name, grade, bio, links, palette, night } = data;
   const next = config.cloneNode();
   next.content = encodeURIComponent(
@@ -50,7 +53,11 @@ function exportPlanet() {
 try {
   Object.assign(data, JSON.parse(localStorage.getItem(storageKey)));
 } catch {}
+const owner = data;
+let guest = null;
+const titleOf = (i) => guest?.titles[i] || sites[i][5];
 const save = () => {
+  if (data !== owner) return false;
   try {
     localStorage.setItem(storageKey, JSON.stringify(data));
     return true;
@@ -58,7 +65,7 @@ const save = () => {
     return false;
   }
 };
-const seen = new Set(data.seen.filter((n) => Number.isInteger(n) && n >= 0 && n < 6));
+let seen = new Set(data.seen.filter((n) => Number.isInteger(n) && n >= 0 && n < 6));
 let engine,
   active = -1,
   dispose = null,
@@ -69,7 +76,7 @@ function hint(msg) {
   $('#tip').textContent = msg;
   $('#tip').classList.toggle('on', !!msg);
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => $('#tip').classList.remove('on'), 3600);
+  if (msg) tipTimer = setTimeout(() => $('#tip').classList.remove('on'), 3600);
 }
 $$('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
 const symbol = (i) => '<span class="symbol" style="--c:' + sites[i][2] + '">' + icon(sites[i][1]) + '</span>';
@@ -272,7 +279,15 @@ addEventListener('blur', release);
 addEventListener('resize', release);
 document.addEventListener('visibilitychange', release);
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.altKey || e.metaKey || modal.open) return;
+  if (e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
+  if (e.code === 'KeyU' && !e.repeat) {
+    openAtlas();
+    return;
+  }
+  if (e.code === 'KeyH' && guest && !e.repeat) {
+    home();
+    return;
+  }
   const code = e.code,
     idx = Number(e.key) - 1;
   if (sites[idx]) {
@@ -314,22 +329,21 @@ addEventListener('keydown', (e) => {
   }
 });
 addEventListener('keyup', (e) => engine?.keys.delete(e.code));
-function address(hash = '') {
-  const next = hash ? '#' + hash : '';
-  if (location.hash === next) return;
-  try {
-    history.replaceState(null, '', location.href.split('#')[0] + next);
-  } catch {}
-}
 function leave() {
   dispose?.();
   dispose = null;
   if (active !== -1) engine?.leaveSite();
   active = -1;
   document.body.classList.remove('open');
-  address();
 }
 function dismiss() {
+  if (active >= 0 || location.hash === '#' + pathFor('works')) {
+    backToPlanet();
+    return;
+  }
+  clearDialog();
+}
+function clearDialog() {
   leave();
   modal.close();
   modal.replaceChildren();
@@ -353,12 +367,14 @@ function show(type, markup) {
   release();
   modal.className = type;
   modal.innerHTML = markup;
-  $('.xclose').onclick = dismiss;
+  $('#modal .xclose').onclick = dismiss;
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
-  $('.xclose').focus({ preventScroll: true });
+  $('#modal .xclose').focus({ preventScroll: true });
 }
 function gallery() {
+  if (active >= 0) setPath(pathFor('works'), false);
+  else if (location.hash !== '#' + pathFor('works')) setPath(pathFor('works'), true);
   leave();
   show(
     'catalog',
@@ -367,7 +383,7 @@ function gallery() {
       '</header><div class="catalogList">' +
       sites
         .map(
-          ([name, ic, color, id, kind, title], i) =>
+          ([name, , color, , kind], i) =>
             '<button data-site="' +
             i +
             '" style="--tint:' +
@@ -379,7 +395,7 @@ function gallery() {
             ' · ' +
             kind +
             '</small><b>' +
-            title +
+            titleOf(i) +
             '</b><em>' +
             name +
             '</em></span>' +
@@ -409,6 +425,11 @@ function help() {
       'В Доме автора можно изменить профиль. В каждом здании можно добавить ссылку на свою работу. Чтобы перенести планету на другой компьютер, скачай её в Доме автора.',
     ],
   ];
+  if (guest) tips.pop();
+  tips.push([
+    'Путешествовать',
+    'Открой «Вселенную» кнопкой с орбитой или клавишей U. Выбери планету и нажми «В гости». Вернуться можно кнопкой «Домой» или клавишей H. Звезда у здания отмечает главную работу автора. В гостях нельзя менять чужой профиль, добавлять ссылки или записывать голос.',
+  ]);
   if (!engine) {
     tips[0] = [
       'Карта 2D',
@@ -468,17 +489,18 @@ function attach(i) {
     };
   };
 }
-function openSite(i) {
-  if (!sites[i]) return;
+function openSite(i, viaURL = false) {
+  if (!sites[i] || $('#atlas').open) return;
+  if (!viaURL) setPath(pathFor(sites[i][3]), active < 0 && location.hash !== '#' + pathFor('works'));
   dispose?.();
   dispose = null;
   active = i;
   seen.add(i);
   progress();
-  address(sites[i][3]);
+
   engine?.focusSite(i);
   document.body.classList.add('open');
-  const [name, ic, color, id, kind, title] = sites[i];
+  const [name, , color, , kind] = sites[i];
   show(
     'sheet',
     '<header>' +
@@ -493,7 +515,7 @@ function openSite(i) {
       cross +
       '</header>' +
       '<section class="work"><h2 id="modalName">' +
-      title +
+      titleOf(i) +
       '</h2><div id="demo"></div><div id="attach"></div></section>' +
       '<footer><button class="textAction" id="catalog">' +
       icon('grid') +
@@ -505,6 +527,12 @@ function openSite(i) {
   modal.style.setProperty('--tint', color);
   $('#catalog').onclick = gallery;
   $('#forward').onclick = i === 5 ? dismiss : () => openSite(i + 1);
+  if (guest) {
+    $('#attach').remove();
+    $('#modal .site small').textContent = 'В гостях · ' + guest.name;
+    dispose = guestProject(i, { el: $('#demo'), $, icon, openSite, data, place: guest });
+    return;
+  }
   attach(i);
   dispose = workshops[i]({
     data,
@@ -519,10 +547,122 @@ function openSite(i) {
     icon,
   });
 }
-function route() {
-  const id = sites.findIndex((s) => s[3] === location.hash.slice(1));
-  if (id !== -1) openSite(id);
-  else if (modal.open) dismiss();
+// A map or a work adds one entry. Choosing a destination or the next work
+// replaces that entry, so Back returns to the world where the action began.
+const sessions = new Map([['home', { data: owner, buildings: false }]]);
+let current = 'home',
+  transit = 0;
+const prefix = (key = current) => (key === 'home' ? '' : 'visit/' + key);
+const pathFor = (tail = '', key = current) => [prefix(key), tail].filter(Boolean).join('/');
+const atlas = createAtlas({
+  owner,
+  select: (key) => navigate('universe/' + key, false),
+  close: (preview) => (preview ? navigate('universe', false) : backToPlanet()),
+  travel: (key) => navigate('', false, key),
+});
+function setPath(path, push) {
+  const hash = path ? '#' + path : '';
+  if (location.hash === hash) return;
+  const url = location.href.split('#')[0] + hash;
+  const state = push ? { fromPlanet: current, base: prefix() } : history.state;
+  try {
+    history[push ? 'pushState' : 'replaceState'](state, '', url);
+  } catch {
+    location.hash = hash;
+  }
 }
-addEventListener('hashchange', route);
-route();
+function navigate(tail, push = true, key = current) {
+  if (transit) return;
+  setPath(pathFor(tail, key), push);
+  route();
+}
+function backToPlanet() {
+  if (history.state?.fromPlanet === current && history.state.base === prefix()) {
+    history.back();
+  } else navigate('', false);
+}
+function home() {
+  if (!guest || transit) return;
+  if (history.state?.fromPlanet === 'home') history.back();
+  else navigate('', false, 'home');
+}
+function openAtlas() {
+  if (!modal.open && !transit && !$('#atlas').open) navigate('universe');
+}
+$('#goHome').onclick = home;
+$('#universe').onclick = openAtlas;
+
+function switchPlanet(key, animate) {
+  const previous = sessions.get(current);
+  previous.position = engine?.bookmark();
+  previous.buildings = showBuildings;
+  current = key;
+  guest = destinations[key] || null;
+  if (!sessions.has(key))
+    sessions.set(key, {
+      data: {
+        name: guest.name,
+        grade: guest.grade,
+        links: {},
+        night: guest.night,
+        palette: guest.palette,
+        seen: [],
+      },
+      buildings: false,
+    });
+  const session = sessions.get(key);
+  data = session.data;
+  seen = new Set(data.seen);
+  showBuildings = session.buildings;
+  document.body.dataset.planet = key;
+  $('#profile b').textContent = guest ? 'В гостях · ' + guest.title : 'Моя планета';
+  $('#goHome').hidden = !guest;
+  $('#profile').setAttribute(
+    'aria-label',
+    guest ? 'В гостях у ' + guest.name + '. Открыть профиль' : 'Открыть профиль автора',
+  );
+  labels.forEach((b, i) => b.setAttribute('aria-label', sites[i][0] + ' · ' + titleOf(i)));
+  profile();
+  progress();
+  night(data.night);
+  palette(data.palette);
+  engine?.arrive(session.position, guest ? key : null, animate);
+}
+function route(allowFlight = true) {
+  if (transit) {
+    clearTimeout(transit);
+    transit = 0;
+  }
+  const parts = location.hash.slice(1).split('/');
+  let key = 'home';
+  if (parts[0] === 'visit' && Object.prototype.hasOwnProperty.call(destinations, parts[1])) {
+    key = parts[1];
+    parts.splice(0, 2);
+  }
+  const onMap = parts[0] === 'universe',
+    selected =
+      Object.prototype.hasOwnProperty.call(destinations, parts[1]) || parts[1] === 'home' ? parts[1] : '';
+  const index = sites.findIndex((s) => s[3] === parts[0]);
+  if (modal.open) clearDialog();
+  release();
+  hint('');
+  function reveal(animate = false) {
+    transit = 0;
+    if (key !== current) switchPlanet(key, animate);
+    engine?.cover(onMap);
+    if (onMap) {
+      atlas.show(current, selected);
+    } else {
+      atlas.hide();
+      if (index !== -1) openSite(index, true);
+      else if (parts[0] === 'works') gallery();
+    }
+  }
+  if (key !== current && allowFlight && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    engine?.cover(true);
+    atlas.fly(key);
+    transit = setTimeout(() => reveal(index < 0 && !onMap), 780);
+  } else reveal();
+}
+addEventListener('hashchange', () => route());
+route(false);

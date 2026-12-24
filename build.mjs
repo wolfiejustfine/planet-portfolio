@@ -4,7 +4,7 @@ const r = (f) => fs.readFileSync(f, 'utf8');
 const { outputFiles } = await build({
   entryPoints: ['src/app.js'],
   bundle: true,
-  loader: { '.glb': 'binary' },
+  loader: { '.glb': 'binary', '.webp': 'dataurl' },
   format: 'iife',
   target: 'es2020',
   minify: true,
@@ -37,7 +37,7 @@ const html = r('src/layout.html')
     '/*STYLE*/',
     () =>
       fonts +
-      r('src/style.css').replace('FALLBACK_IMG', () =>
+      (r('src/style.css') + '\n' + r('src/atlas.css')).replace('FALLBACK_IMG', () =>
         fs.readFileSync('src/fallback.jpg').toString('base64'),
       ),
   )

@@ -17,6 +17,10 @@
  <g transform="rotate(-27 32 32)"><ellipse cx="32" cy="33" rx="31" ry="9" stroke="#feac41" stroke-width="4" fill="none"/><circle cx="32" cy="32" r="22.8" fill="url(#lg)"/><path d="M17 23 Q23 14 35 15" stroke="#e0ccff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M1 33a31 9 0 0 0 62 0" stroke="#ffbf52" stroke-width="4.4" fill="none"/></g><path fill="#fff" d="M38 20l2.2 5.8L46 28l-5.8 2.2L38 36l-2.2-5.8L30 28l5.8-2.2z"/><path fill="#ffa62f" d="M54 1l2.1 5.9L62 9l-5.9 2.1L54 17l-2.1-5.9L46 9l5.9-2.1z"/>
  </svg>
  <span><b>Моя планета</b><small id="byline">Саша Орлов · 9 класс</small></span></button>
+ <nav id="journeys" aria-label="Путешествия">
+  <button id="universe" title="Карта планет (U)" aria-label="Вселенная · Карта планет" aria-haspopup="dialog" data-icon="orbit"><span>Вселенная</span></button>
+  <button id="goHome" title="Домой (H)" hidden data-icon="home">Домой</button>
+ </nav>
  <nav id="toolbar" aria-label="Панель управления">
  <button id="all" aria-label="Все работы" class="primary" data-icon="grid">Все работы</button>
  <button id="night" class="glass round" title="Включить ночь" aria-label="Включить ночь" data-icon="moon"></button>
@@ -36,6 +40,7 @@
  </div>
 </main>
 <div id="cover"><div class="loading"></div>Собираем планету…</div>
+<dialog id="atlas" aria-labelledby="mapTitle"></dialog>
 <dialog id="modal" aria-labelledby="modalName"></dialog>
 <div id="toast" role="status"></div>
 <!--LICENSES--><script>/*SCRIPT*/</script></body></html>

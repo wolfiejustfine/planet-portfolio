@@ -162,8 +162,12 @@ function lab({ el, $, palette, night, data, icon }) {
   );
   sync();
 }
-function expo({ el, data, icon, $ }) {
-  const slides = [
+export function expo({
+  el,
+  data,
+  icon,
+  $,
+  slides = [
     [
       'globe',
       'Одна планета, шесть работ',
@@ -184,7 +188,8 @@ function expo({ el, data, icon, $ }) {
       'Что дальше?',
       'Хочу показать планету одноклассникам и узнать, какую работу они найдут первой и где им понадобится подсказка.',
     ],
-  ];
+  ],
+}) {
   let idx = 0;
   el.innerHTML =
     '<div id="slide" aria-live="polite"></div><div class="meter"><button class="soft" id="prevSlide" aria-label="Предыдущий слайд">' +

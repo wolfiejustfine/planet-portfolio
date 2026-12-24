@@ -50,7 +50,7 @@ export function init(canvas, labels, events) {
   fill.position.set(1, -8, 3);
   scene.add(hemi, light, rim, fill);
   const sky = makeSky(),
-    { sites, obstacles, boat, effects, terrain, pickDeck, waterSurface, season } = makeWorld(world);
+    { sites, obstacles, boat, effects, terrain, pickDeck, waterSurface, season, foliage } = makeWorld(world);
   const nav = navigation(obstacles);
   const fade = { value: new T.Vector4() },
     sizeBuffer = new T.Vector2();
@@ -513,6 +513,13 @@ export function init(canvas, labels, events) {
       -Math.cos(angle) * dist * k,
       mix(startDist, R + cameraLift + Math.sin(angle) * dist, k),
     );
+    if (arrival !== null) {
+      const t = still.matches ? 1 : clamp((stamp() - arrival) / 0.69, 0, 1);
+      const far = 1 - ease(t);
+      camera.position.z += 52 * far;
+      camera.position.x -= 7 * far;
+      if (t === 1) arrival = null;
+    }
     camera.lookAt(
       tempCam.set(
         0,
@@ -624,7 +631,51 @@ export function init(canvas, labels, events) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let last = stamp(),
     idleSince = last;
-  let contextLost = false;
+  let contextLost = false,
+    covered = false;
+  let arrival = null;
+  // Save the position to which closing a sheet would have returned us.
+  function bookmark() {
+    const target = homeView || {};
+    return {
+      actor: (target.actor || (flight?.go ? flight.to : actor)).clone(),
+      view: (target.view || flight?.to || view).clone(),
+      follow,
+      near: target.near ?? near,
+      pitch: target.pitch ?? pitch,
+      heading: target.heading ?? heading,
+      zoom: target.zoom ?? zoom,
+      posing,
+      stepTime,
+      cameraLift,
+      aspect: asp,
+    };
+  }
+  function arrive(saved, theme, animate) {
+    resetInput();
+    homeView = flight = auto = null;
+    focus = -1;
+    follow = saved?.follow ?? false;
+    posing = saved?.posing ?? false;
+    zoom = sZoom = posing && saved.aspect !== asp ? portraitZoom() : (saved?.zoom ?? 1);
+    pitch = saved?.pitch ?? 0.794;
+    heading = saved?.heading ?? 0;
+    stepTime = saved?.stepTime ?? 0;
+    cameraLift = saved?.cameraLift ?? 0;
+    moving = movementRemainder = peek = 0;
+    modeMix = Number(follow);
+    composition = Number(posing);
+    view.copy(saved?.view || quat());
+    actor.copy(saved?.actor || quat());
+    near = saved?.near ?? -1;
+    events.mode(follow);
+    events.proximity(near);
+    labels.forEach((label) => label.classList.remove('hot'));
+    canvas.style.cursor = follow ? 'crosshair' : 'grab';
+    foliage(theme);
+    arrival = animate && !still.matches ? stamp() : null;
+    paused = covered = false;
+  }
   const lastView = quat(),
     lastProjection = new T.Matrix4(),
     lastCamera = new T.Matrix4();
@@ -656,10 +707,11 @@ export function init(canvas, labels, events) {
     requestAnimationFrame(frame);
     const tm = stamp(),
       dt = Math.min(0.085, tm - last);
-    if (document.hidden || contextLost) return;
+    if (document.hidden || contextLost || covered) return;
     const idle =
       !need &&
       !flight &&
+      arrival === null &&
       !contacts.size &&
       !keys.size &&
       !auto &&
@@ -674,11 +726,14 @@ export function init(canvas, labels, events) {
     if (idle && !aim && (tm - last < (paused ? 1 / 18 : 1 / 36) || (still.matches && tm - idleSince > 0.3)))
       return;
     last = tm;
+    const zoomChanging = Math.abs(zoom - sZoom) >= 0.002;
     pose(dt, tm);
     effects.tick(tm, modeMix > 0.2, still.matches);
     season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
     if (
       need ||
+      // Refresh once after zoom settles, using the final visible geometry.
+      (zoomChanging && Math.abs(zoom - sZoom) < 0.002) ||
       lastShadow.angleTo(world.quaternion) > 0.001 ||
       flight ||
       moving > 0.1 ||
@@ -713,6 +768,12 @@ export function init(canvas, labels, events) {
   }
   frame();
   return {
+    bookmark,
+    arrive,
+    cover(value) {
+      covered = value;
+      resetInput();
+    },
     signName(name) {
       signName(name);
       invalidate();

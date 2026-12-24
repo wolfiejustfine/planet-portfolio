@@ -348,8 +348,40 @@ export function makeWorld(world) {
   const effects = lighting(world, sites, lamps);
   const localMeshes = [...garden.children, ...trees.children, ...fixed.children, ...world.children];
   const selectVisible = spatialView(world, localMeshes, terrain, water.water);
+  // Reuse the same geometry. Only copy colour attributes on the first visit,
+  // then restore the exact original float values and release the backups at home.
+  const greens = new Map();
+  function foliage(theme) {
+    if (!theme) {
+      for (const [attribute, original] of greens) {
+        attribute.array.set(original);
+        attribute.needsUpdate = true;
+      }
+      greens.clear();
+      return;
+    }
+    const frost = theme === 'aurora';
+    for (const obj of [...trees.children, ...garden.children]) {
+      const color = obj.geometry.attributes.color;
+      if (!color) continue;
+      if (!greens.has(color)) greens.set(color, color.array.slice());
+      const orig = greens.get(color),
+        dst = color.array;
+      for (let j = 0; j < orig.length; j += 3) {
+        const r = orig[j],
+          g = orig[j + 1],
+          b = orig[j + 2];
+        if (g <= r * 1.12 || g <= b * 1.05) continue;
+        dst[j] = frost ? g * g * 0.74 + r * 0.21 : Math.min(1, g * 2.15 + 0.09);
+        dst[j + 1] = frost ? g * 0.96 + b * 0.31 : g * g * 0.81 + r * 0.27;
+        dst[j + 2] = frost ? Math.min(1, g * 1.42 + 0.18) : 0.016 + b * 0.31;
+      }
+      color.needsUpdate = true;
+    }
+  }
   return {
     sites,
+    foliage,
     obstacles,
     boat: bridge.boat,
     trees,
