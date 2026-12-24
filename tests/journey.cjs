@@ -142,13 +142,16 @@ function flatMap() {
     await press('n');
     assert.equal(await el('#planetName').inputValue(), 'Лимонадw 6n');
     assert.equal(await p.locator('body.dark,body.walking').count(), 0);
+    await click('input[name=gender][value=girl]');
     await click('#cancel');
+    assert.equal((await saved()).gender, 'boy');
     assert.equal((await saved()).planet, '');
     await click('#edit');
     await el('#nickname').fill('Лана');
     await el('#planetName').fill('Лимонад');
     await click('#saveProfile');
     assert.equal((await saved()).done, 0);
+    await click('input[name=gender][value=girl]');
     for (const [what, i] of [
       ['hair', 2],
       ['color', 3],
@@ -162,6 +165,7 @@ function flatMap() {
     await click('#saveProfile');
     await reveal(1, 'first');
     const one = await saved();
+    assert.equal(one.gender, 'girl');
     assert.deepEqual([one.hair, one.color, one.shirt, one.roof], [2, 3, 2, 1]);
     await press('1');
     await click('#edit');
@@ -169,6 +173,7 @@ function flatMap() {
     await click('[data-decor="0"]');
     await el('#theme').selectOption('3');
     await el('#nickname').fill('Другой');
+    await click('input[name=gender][value=boy]');
     await click('#cancel');
     assert.deepEqual(await saved(), one);
     await click('#edit');
@@ -251,6 +256,7 @@ function flatMap() {
     const owner = p;
     p = await fresh(half);
     const copy = await saved();
+    assert.equal(copy.gender, 'girl');
     assert.deepEqual(copy, JSON.parse(JSON.stringify({ ...before, seen: [], best: undefined })));
     await stage(3);
     assert.equal(await el('#musicVolume').inputValue(), '35');
@@ -274,6 +280,8 @@ function flatMap() {
     await reveal(5);
     assert.equal(await p.evaluate(() => window.permissionRequests), 0);
     await press('6');
+    assert.match(await el('#modalName').innerText(), /собрала/);
+    assert.match(await el('#slide').innerText(), /хотела/);
     for (let j = 0; j < 3; j++) await click('#nextSlide');
     await stage(5);
     await click('#finishShow');
@@ -385,7 +393,8 @@ function flatMap() {
     await click('#progress');
     await el('#nickname').fill('Мира');
     await el('#planetName').fill('Сад');
-    await click('[data-choice=hair]');
+    await click('input[name=gender][value=girl]');
+    assert.match(await el('.preview canvas').getAttribute('aria-label'), /Девочка/);
     await click('#saveProfile');
     await reveal(1);
     assert.notEqual(await layer(), old);

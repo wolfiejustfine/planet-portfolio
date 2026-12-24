@@ -39,7 +39,8 @@ const themeOf = (d) => {
   if (guest) return guest === destinations.aurora ? 'aurora' : 'amber';
   return [null, 'amber', 'lilac', 'aurora'][d.palette];
 };
-const titleOf = (i) => guest?.titles[i] || sites[i][5];
+const titleOf = (i) =>
+  guest?.titles[i] || (i === 5 && owner.gender === 'girl' ? 'Как я собрала планету' : sites[i][5]);
 const save = () => {
   if (tour || data !== owner) return false;
   const ok = storage.save();
@@ -80,14 +81,14 @@ const labels = sites.map(([name, ic, color], i) => {
   l.style.setProperty('--c', color);
   l.innerHTML = symbol(i) + name;
   l.onclick = () => openSite(i);
-  l.setAttribute('aria-label', name + ' · ' + sites[i][5]);
+  l.setAttribute('aria-label', name + ' · ' + titleOf(i));
   $('#labels').append(l);
   return l;
 });
 let mapRequest = 0;
 function preview(d, canvas) {
   if (canvas || $('#personal')) engine?.signName(d.name || 'Твой дом');
-  engine?.apply(d, displayed(), themeOf(d), canvas);
+  engine?.apply(d, displayed(), themeOf(d), canvas, guest ? owner : d);
   const [, land, sea] = palettes[d.palette];
   engine?.recolor(land, sea);
   document.body.style.setProperty('--shift', [0, -41, 153, 76][d.palette] + 'deg');
@@ -119,7 +120,9 @@ function preview(d, canvas) {
       ctx.font = '800 32px nunito';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#283669';
-      ctx.fillText(['Чёлка', 'Кудри', 'Пучки'][d.hair] + ' · ' + palettes[d.palette][0], 255, 92);
+      const who = d.gender === 'girl' ? 'Девочка' : 'Мальчик';
+      ctx.fillText(who + ' · ' + ['Чёлка', 'Кудри', 'Пучки'][d.hair], 255, 48);
+      ctx.fillText(palettes[d.palette][0], 255, 94);
       for (const [j, key] of ['color', 'shirt', 'roof'].entries()) {
         ctx.fillStyle = $('[data-choice="' + key + '"][data-index="' + d[key] + '"]').style.getPropertyValue(
           '--dye',
@@ -850,6 +853,7 @@ function openSite(i, viaURL = false) {
   dispose = workshops[i]({
     data,
     save,
+    progress,
     profile,
     palette,
     night,
@@ -1152,9 +1156,9 @@ function projects(i, entry, notice = '') {
     <p>${hint}</p><small role="status">${notice}</small>
     <form id="projectForm" novalidate>
       <label>Название работы<input id="workTitle" required maxlength="80" autocomplete="off"></label>
-      <label>Чему ты научился?<textarea id="practice" rows="2" required maxlength="240"></textarea></label>
+      <label>Чему ты ${owner.gender === 'girl' ? 'научилась' : 'научился'}?<textarea id="practice" rows="2" required maxlength="240"></textarea></label>
       <label>Ссылка на проект · по желанию<input id="projectURL" type="url" maxlength="1600" placeholder="https://…" autocomplete="off"></label>
-      <label class="pledge"><input id="confirmWork" type="checkbox" required>Я подтверждаю, что сделал эту работу сам</label>
+      <label class="pledge"><input id="confirmWork" type="checkbox" required>Я подтверждаю, что ${owner.gender === 'girl' ? 'сделала эту работу сама' : 'сделал эту работу сам'}</label>
       <small id="workError" role="alert"></small>
       <div class="inline"><button class="action" id="register">${entry ? 'Сохранить изменения' : 'Добавить работу'}</button>
       ${entry ? '<button type="button" class="textAction" id="cancelEdit">Отмена</button>' : ''}</div>

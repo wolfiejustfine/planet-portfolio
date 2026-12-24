@@ -19,7 +19,7 @@ function choices(field, label, colors, names) {
 }
 export function author({
   data,
-  save,
+  progress,
   profile,
   preview,
   exportPlanet,
@@ -58,7 +58,7 @@ export function author({
       $('.slots a').textContent = data.legacy ? 'Открыть отдельный курс' : 'Вернуться в прежнее портфолио';
     }
     $('#export').onclick = exportPlanet;
-    $('#name').textContent = data.name || 'Путешественник';
+    $('#name').textContent = data.name || (data.gender === 'girl' ? 'Путешественница' : 'Путешественник');
     $('.avatar').textContent = Array.from(data.name)[0] || '★';
     $('#grade').textContent = (data.planet || 'Моя планета') + ' · ' + data.grade + ' класс';
     $('#bio').textContent = data.bio || 'Здесь можно рассказать о себе и своих проектах.';
@@ -67,14 +67,22 @@ export function author({
   }
   function edit() {
     draft = { ...data };
-    let chosen = !!data.done;
+    let chosen = !!(data.done || data.legacy || data.name);
     $('#modal').classList.add('editing');
     el.innerHTML = `<form id="personal">
-      <div class="preview"><canvas width="510" height="240" aria-label="Герой и Дом автора"></canvas><b></b></div>
+      <div class="heroSetup">
+        <div class="preview"><canvas width="510" height="240"></canvas><b></b></div>
+        <fieldset class="heroChoice"><legend>Пол персонажа</legend>
+          <div class="picks">
+            <label><input type="radio" name="gender" value="boy">Мальчик</label>
+            <label><input type="radio" name="gender" value="girl">Девочка</label>
+          </div>
+        </fieldset>
+      </div>
       <div class="fields"><label>Имя или псевдоним<input id="nickname" autocomplete="off" maxlength="28" required placeholder="Например, Мира"></label>
       <label>Класс<select id="gradeInput">${[8, 9, 10, 11].map((n) => '<option>' + n + '</option>').join('')}</select></label></div>
       <label>Название планеты<input id="planetName" maxlength="26" autocomplete="off" required placeholder="Например, Лучистая"></label>
-      ${choices('hair', data.done ? 'Причёска' : 'Выбери причёску', ['', '', ''], styleNames)}
+      ${choices('hair', chosen ? 'Причёска' : 'Выбери причёску', ['', '', ''], styleNames)}
       ${choices('color', 'Цвет волос', hairColors, colours[0])}
       ${choices('shirt', 'Футболка', shirts, colours[1])}
       ${choices('roof', 'Крыша и фасад', roofs, colours[2])}
@@ -92,6 +100,20 @@ export function author({
       <div class="inline saveRow"><button class="action" id="saveProfile">Сохранить</button>
       <button type="button" class="textAction" id="cancel">Отмена</button></div>
     </form>`;
+    const hairLegend = $('[data-choice=hair]').closest('fieldset').querySelector('legend');
+    const genders = el.querySelectorAll('input[name=gender]');
+    function chooseLook() {
+      chosen = true;
+      hairLegend.textContent = 'Причёска';
+      hint();
+      refresh();
+    }
+    for (const radio of genders) {
+      radio.onchange = () => {
+        draft.gender = radio.value;
+        chooseLook();
+      };
+    }
     $('#nickname').value = data.name;
     $('#planetName').value = data.planet;
     $('#gradeInput').value = data.grade;
@@ -105,6 +127,7 @@ export function author({
     hint();
     function refresh() {
       const [title, land, sea] = palettes[draft.palette];
+      for (const radio of genders) radio.checked = chosen && radio.value === draft.gender;
       $('.preview').style.background = `linear-gradient(160deg,#DDE4E7,${sea}88 71%,${land} 72%)`;
       $('.preview b').textContent = $('#planetName').value.trim() || title;
       el.querySelectorAll('[data-choice]').forEach((btn) => {
@@ -114,7 +137,9 @@ export function author({
       el.querySelectorAll('[data-decor]').forEach((btn) => {
         btn.setAttribute('aria-pressed', !!(draft.decor & (1 << btn.dataset.decor)));
       });
-      preview(draft, $('.preview canvas'));
+      const canvas = $('.preview canvas');
+      canvas.setAttribute('aria-label', (draft.gender === 'girl' ? 'Девочка' : 'Мальчик') + ' и Дом автора');
+      preview(draft, canvas);
     }
     $('#personal').oninput = (e) => {
       e.target.setCustomValidity('');
@@ -126,10 +151,8 @@ export function author({
       (btn) =>
         (btn.onclick = () => {
           draft[btn.dataset.choice] = +btn.dataset.index;
-          if (btn.dataset.choice !== 'roof') chosen = true;
-          if (chosen) $('fieldset legend').textContent = 'Причёска';
-          hint();
-          refresh();
+          if (btn.dataset.choice === 'roof') refresh();
+          else chooseLook();
         }),
     );
     el.querySelectorAll('[data-decor]').forEach(
@@ -150,12 +173,11 @@ export function author({
         }
       }
       if (!chosen) {
-        $('#saveInfo').textContent = 'Выбери причёску, цвет волос или футболку.';
+        $('#saveInfo').textContent = 'Выбери персонажа, причёску, цвет волос или футболку.';
         const first = $('[data-choice=hair]');
         first.focus();
         first.scrollIntoView({ block: 'center' });
-        first.closest('fieldset').querySelector('legend').textContent =
-          'Выбери причёску, цвет волос или футболку';
+        hairLegend.textContent = 'Выбери причёску, цвет волос или футболку';
         first.parentElement.parentElement.classList.add('chooseMe');
         return;
       }
@@ -169,7 +191,7 @@ export function author({
       cancel();
       profile();
       if (!finish()) {
-        save();
+        progress();
         render();
       }
     };

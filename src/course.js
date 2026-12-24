@@ -66,7 +66,7 @@ const normalize = (title) => title.normalize('NFKC').toLowerCase().replace(/\s+/
 export function record(d, i, { title, skill, link = '' }, id) {
   const list = d.projects[i];
   const row = { title: text(title, 80), skill: text(skill, 240), link: validLink(link.trim()) };
-  if (!row.title || !row.skill) throw Error('Заполни название и расскажи, чему научился.');
+  if (!row.title || !row.skill) throw Error('Укажи название работы и расскажи, что получилось освоить.');
   if (link.trim() && !row.link)
     throw Error('Укажи адрес с http:// или https:// без пароля или оставь поле пустым.');
   const at = id ? list.findIndex((p) => p.id === id) : -1;
@@ -140,6 +140,7 @@ export function decode(raw = {}) {
     best: Number.isFinite(raw.best) && raw.best >= 0 ? raw.best : undefined,
     palette: index(raw.palette, 4),
     night: raw.night === true,
+    gender: raw.gender === 'girl' ? 'girl' : 'boy',
     hair: index(raw.hair, 3),
     color: index(raw.color, hairColors.length),
     shirt: index(raw.shirt, shirts.length),

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, ball, bake, hoop } from './shapes.js';
+import { group, ball, bake, hoop, rod, star } from './shapes.js';
 import { hairColors, shirts, roofs } from './course.js';
 
 // Index only the painted vertices once, before the first colour change. The
@@ -56,6 +56,40 @@ export function paintHouse(site) {
     tint(roof, roofs, [0.86, 1.08, 1, 0.76, 1.24, 1.06, 1.16, 1.19, 0.87, 0.7, 0.82, 0.96]);
 }
 
+// The same head joint drives the portrait, the walker and the occlusion pass.
+function girlDetails(head) {
+  const face = group(head);
+  const bob = group(head), ringlets = group(head), ribbons = group(head);
+  const chestnut = '#612619', shade = '#5d2818';
+  ball(bob, shade, 0, -0.085, -0.168, 0.302, 0.282, 0.155, 22);
+  for (const s of [-1, 1]) {
+    rod(face, '#291923', [s * 0.112, -0.03, 0.23], [s * 0.138, -0.012, 0.217], 0.008, 7);
+    ball(face, '#f08067', s * 0.149, -0.094, 0.197, 0.035, 0.016, 0.009, 10).rotation.y = s * 0.55;
+    // Curved front strands frame the face for all three cuts.
+    ball(face, chestnut, s * 0.238, -0.036, 0.104, 0.044, 0.158, 0.052, 14).rotation.z = -s * 0.117;
+    ball(bob, chestnut, s * 0.239, -0.081, -0.021, 0.099, 0.256, 0.165, 18).rotation.z = s * 0.17;
+    ball(bob, chestnut, s * 0.178, -0.183, -0.179, 0.134, 0.175, 0.146, 16);
+    for (let j = 0; j < 4; j++) {
+      const a = 0.32 + j * 0.49;
+      for (let k = 0; k < 2; k++) {
+        const r = 0.128 - 0.015 * k;
+        ball(ringlets, (j + k) % 2 ? chestnut : shade, s * (0.25 + 0.021 * k) * Math.sin(a),
+          0.008 - k * 0.168 - 0.019 * (j % 2), -0.246 * Math.cos(a), r, r * 1.24, r, 13);
+      }
+    }
+    const tie = group(ribbons, s * 0.232, 0.191, -0.184);
+    tie.rotation.z = -s * 0.34;
+    for (const side of [-1, 1]) {
+      ball(tie, '#6accda', side * 0.055, 0, 0, 0.06, 0.049, 0.025, 10);
+      ball(tie, '#6accda', side * 0.036, -0.072, 0, 0.023, 0.088, 0.016, 10).rotation.z = side * 0.39;
+    }
+    ball(tie, '#ffc24c', 0, 0, -0.014, 0.035);
+  }
+  const pin = star(face, '#ffcb44', -0.204, 0.099, 0.235, 0.077);
+  pin.rotation.set(-0.2, -0.43, 0.28);
+  return [face, bob, ringlets, ribbons].map((part) => bake(part));
+}
+
 export function wardrobe(body, head) {
   const curls = group(head),
     buns = group(head);
@@ -81,14 +115,19 @@ export function wardrobe(body, head) {
   }
   bake(curls);
   bake(buns);
+  const [details, ...cuts] = girlDetails(head);
   const hair = dye(head, ['#612619', '#5d2818', '#70321d', '#482015']);
   const cloth = dye(body, ['#f34b2b', '#bf2c21']);
-  return ({ hair: style = 0, color = 0, shirt = 0 }) => {
+  function show(part, visible) {
     // The stencil pass shares these very matrices, including inactive strands.
-    for (const [i, part] of [curls, buns].entries()) {
-      part.visible = style === i + 1;
-      part.scale.setScalar(part.visible ? 1 : 0);
-    }
+    part.visible = visible;
+    part.scale.setScalar(visible ? 1 : 0);
+  }
+  return ({ hair: style = 0, color = 0, shirt = 0, gender = 'boy' }) => {
+    show(curls, style === 1);
+    show(buns, style === 2);
+    show(details, gender === 'girl');
+    cuts.forEach((cut, i) => show(cut, gender === 'girl' && style === i));
     hair(color, hairColors, [1, 0.93, 1.24, 0.59]);
     cloth(shirt, shirts, [1, 0.57]);
   };

@@ -123,9 +123,9 @@ export function init(canvas, labels, events) {
   }
   pulse.visible = false;
   const ready = (i) => !!lots[i]?.level;
-  function apply(profile, levels, theme, canvas) {
+  function apply(profile, levels, theme, canvas, travellerProfile = profile) {
     if (develop(levels, profile)) nav.refresh();
-    hero.dress(profile);
+    hero.dress(travellerProfile);
     previewCanvas = canvas;
     if (nature !== theme) {
       nature = theme;

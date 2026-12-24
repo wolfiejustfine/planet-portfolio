@@ -87,7 +87,7 @@ export function createAtlas({ owner, select, close, travel }) {
     area.hidden = false;
     area.inert = !!selected;
     layer.hidden = !selected;
-    map.home.name = owner.name || 'Путешественник';
+    map.home.name = owner.name || (owner.gender === 'girl' ? 'Путешественница' : 'Путешественник');
     map.home.title = owner.planet || 'Моя планета';
     const request = ++draw;
     const own = get('[data-world=home]');
