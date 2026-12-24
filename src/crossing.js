@@ -179,17 +179,7 @@ export function crossing(world, garden, shadow) {
   hoop(ring, '#ed4934', 0, 0, 0, 0.175, 0.057, 20).rotation.y = Math.PI / 2;
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
-    const piece = box(
-      ring,
-      '#fff8dd',
-      0,
-      0.176 * Math.cos(a),
-      0.176 * Math.sin(a),
-      0.107,
-      0.11,
-      0.08,
-      0.019,
-    );
+    const piece = box(ring, '#fff8dd', 0, 0.176 * Math.cos(a), 0.176 * Math.sin(a), 0.107, 0.11, 0.08, 0.019);
     piece.rotateX(a);
   }
   const boat = platform(world, 0.795, -7.49, -0.072);
@@ -246,7 +236,7 @@ export function crossing(world, garden, shadow) {
     boat,
     pickDeck,
     tick(t, night) {
-      glints.visible = night;
+      glints.visible = light.visible = night;
       light.intensity = night ? 3.62 : 0;
       boat.position.copy(base).multiplyScalar(1 + 0.0024 * Math.sin(t * 1.78));
       hull.rotation.x = 0.066 * Math.sin(t * 1.97);

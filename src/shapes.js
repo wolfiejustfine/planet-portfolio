@@ -2,7 +2,6 @@ import { R, height } from './terrain.js';
 export { R };
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export const PI = Math.PI,
   tau = 2 * PI;
 export const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
@@ -73,10 +72,27 @@ export function ball(p, c, x, y, z, w, h = w, d = w, l = 12) {
   m.scale.set(w, h, d);
   return m;
 }
+// RoundedBoxGeometry expands a 3x3 grid on each face at one bevel segment.
+// Restore that grid's indices, keeping distinct edge normals and UV seams.
+const grid = new T.BoxGeometry(1, 1, 1, 3, 3, 3);
+function rounded(w, h, d, r) {
+  const shape = new RoundedBoxGeometry(w, h, d, 1, r);
+  const out = new T.BufferGeometry();
+  const ids = grid.index.array;
+  for (const [name, a] of Object.entries(shape.attributes)) {
+    const size = a.itemSize;
+    const values = new Float32Array(grid.attributes.position.count * size);
+    for (let i = 0; i < ids.length; i++) {
+      const target = ids[i] * size;
+      for (let j = 0; j < size; j++) values[target + j] = a.array[i * size + j];
+    }
+    out.setAttribute(name, new T.BufferAttribute(values, size));
+  }
+  out.setIndex(grid.index);
+  return out;
+}
 export function box(p, c, x, y, z, w, h, d, r = 0) {
-  let g = r
-    ? geo([w, h, d, r].join(), () => new RoundedBoxGeometry(w, h, d, 1, r))
-    : geo('b', () => new T.BoxGeometry());
+  let g = r ? geo([w, h, d, r].join(), () => rounded(w, h, d, r)) : geo('b', () => new T.BoxGeometry());
   let m = mesh(p, g, c, x, y, z);
   if (!r) m.scale.set(w, h, d);
   return m;
@@ -137,36 +153,71 @@ export function star(p, c, x, y, z, r) {
   a.position.set(x, y, z);
   return a;
 }
-// Combine fixed objects by material family. Vertex colors keep every facade and prop individually tinted.
+// Fill one indexed buffer per material. A template vertex is transformed only
+// once per instance. Keep seam vertices, author normals, UVs and vertex tints.
 const shared = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 export function bake(root) {
   root.updateWorldMatrix(true, true);
-  const inv = root.matrixWorld.clone().invert();
-  let bins = new Map();
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    let m = o.material;
-    let key = m.userData.batch || (m.userData.custom ? m : shared);
-    if (!bins.has(key)) bins.set(key, []);
-    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    if (!key.map) g.deleteAttribute('uv');
-    g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    if (key.vertexColors && !g.attributes.color) {
-      let a = new Float32Array(g.attributes.position.count * 3);
-      for (let i = 0; i < a.length; i += 3) m.color.toArray(a, i);
-      g.setAttribute('color', new T.BufferAttribute(a, 3));
-    }
-    bins.get(key).push(g);
+  const inverse = root.matrixWorld.clone().invert();
+  const bins = new Map();
+  root.traverse((item) => {
+    if (!item.isMesh) return;
+    const m = item.material;
+    const key = m.userData.batch || (m.userData.custom ? m : shared);
+    if (!bins.has(key)) bins.set(key, { items: [], vertices: 0, indices: 0 });
+    const bin = bins.get(key);
+    const g = item.geometry;
+    bin.items.push(item);
+    bin.vertices += g.attributes.position.count;
+    bin.indices += g.index ? g.index.count : g.attributes.position.count;
   });
+  const matrix = new T.Matrix4(),
+    normalMatrix = new T.Matrix3(),
+    tmp = new T.Vector3();
   root.clear();
-  for (let [m, gs] of bins) {
-    let all = mergeGeometries(gs, false);
-    let o = mesh(root, all, m);
-    gs.forEach((g) => g.dispose());
-    o.castShadow = m.userData.casts !== false;
+  for (const [material, { items, vertices, indices }] of bins) {
+    const g = new T.BufferGeometry();
+    function attribute(name, size) {
+      const data = new Float32Array(vertices * size);
+      g.setAttribute(name, new T.BufferAttribute(data, size));
+      return data;
+    }
+    const position = attribute('position', 3);
+    const normal = attribute('normal', 3);
+    const uv = material.map && attribute('uv', 2);
+    const color = material.vertexColors && attribute('color', 3);
+    const index = vertices < 65535 ? new Uint16Array(indices) : new Uint32Array(indices);
+    let base = 0,
+      cursor = 0;
+    for (const item of items) {
+      const source = item.geometry;
+      const a = source.attributes,
+        n = a.position.count;
+      matrix.multiplyMatrices(inverse, item.matrixWorld);
+      normalMatrix.getNormalMatrix(matrix);
+      const tint = item.material.color;
+      for (let i = 0, out = base * 3; i < n; i++, out += 3) {
+        tmp.fromBufferAttribute(a.position, i).applyMatrix4(matrix).toArray(position, out);
+        tmp.fromBufferAttribute(a.normal, i).applyNormalMatrix(normalMatrix).toArray(normal, out);
+        if (color && !a.color) tint.toArray(color, out);
+      }
+      if (color && a.color) color.set(a.color.array, base * 3);
+      if (uv) uv.set(a.uv.array, base * 2);
+      if (source.index) {
+        const ids = source.index.array;
+        for (let i = 0; i < ids.length; i++) index[cursor++] = base + ids[i];
+      } else {
+        for (let i = 0; i < n; i++) index[cursor++] = base + i;
+      }
+      base += n;
+    }
+    g.setIndex(new T.BufferAttribute(index, 1));
+    const o = mesh(root, g, material);
+    o.castShadow = material.userData.casts !== false;
   }
   return root;
 }
+
 export function special(m, casts = true) {
   m.userData = { custom: true, casts };
   return m;

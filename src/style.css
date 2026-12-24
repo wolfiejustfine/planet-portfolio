@@ -1449,3 +1449,56 @@ blockquote {
 @media (max-height: 520px) and (orientation: landscape) {
   .walking #enter {left:68%;min-height:39px;font-size:13px;padding:0 13px}
 }
+
+/* Short touch screens and devices with a camera cutout. */
+#stick {
+  left: max(var(--gutter), env(safe-area-inset-left));
+}
+@media (max-width: 339px) {
+  #profile .logo {display:none}
+}
+@media (orientation: landscape) {
+  dialog {
+    max-width: calc(100vw - 2 * max(16px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  }
+  .sheet {
+    right: max(var(--gutter), env(safe-area-inset-right));
+  }
+  .walking #enter, .walking #tip {
+    bottom: calc(77px + env(safe-area-inset-bottom));
+  }
+}
+@media (orientation: landscape) and (max-width: 679px) {
+  .sheet {
+    right: 0;
+    max-width: 100%;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 500px) {
+  dialog.sights {
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    bottom: env(safe-area-inset-bottom);
+    top: env(safe-area-inset-top);
+    padding: 10px 14px;
+    border-radius: 24px;
+  }
+  .sights h2 {font-size:21px}
+  .sights .directions {margin-top:5px;padding:3px}
+  .sights .catalogList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 8px 0 0;
+  }
+  .sights .catalogList button {
+    min-height: 46px;
+    padding: 5px 10px;
+    border-radius: 16px;
+    gap: 8px;
+  }
+  .sights .symbol {width:34px;height:34px}
+  .sights .symbol .ico {width:22px;height:22px}
+  .sights .catalogList b {font-size:14px}
+  .sights .catalogList button > .ico {width:16px}
+  #modes button, .walking #enter {min-height:44px}
+}

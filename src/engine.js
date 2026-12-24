@@ -109,6 +109,7 @@ export function init(canvas, labels, events) {
   const bob = boat.quaternion.clone();
   const spot = new T.PointLight(0xffc465, 0, 6);
   spot.position.set(0, 1, 12.6);
+  spot.visible = false;
   scene.add(spot);
   clearGeometryCache();
   let w,
@@ -147,20 +148,22 @@ export function init(canvas, labels, events) {
     composition = 0;
   const portraitZoom = () => clamp(asp * 1.91, 0.7, 1.47);
   function resize() {
-    w = innerWidth;
-    h = innerHeight;
+    const width = innerWidth,
+      height = innerHeight;
+    if (!width || !height) return;
+    const ratio = Math.min(
+      window.devicePixelRatio || 1,
+      Math.sqrt((compactGPU ? 1100000 : 2200000) / (width * height)),
+      compactGPU ? 1.55 : 2,
+    );
+    if (w === width && h === height && ratio === r.getPixelRatio()) return;
+    w = width;
+    h = height;
     asp = w / h;
     if (posing && focus < 0) zoom = portraitZoom();
     if (posing && focus >= 0 && homeView) homeView.zoom = portraitZoom();
     mobile = w < 680;
-    r.setPixelRatio(
-      Math.min(
-        window.devicePixelRatio || 1,
-        Math.sqrt((compactGPU ? 1100000 : 2200000) / (w * h)),
-        compactGPU ? 1.55 : 2,
-      ),
-    );
-    r.setSize(w, h, false);
+    r.setDrawingBufferSize(w, h, ratio);
     camera.aspect = asp;
     camera.updateProjectionMatrix();
     need = true;
@@ -181,6 +184,7 @@ export function init(canvas, labels, events) {
     fill.intensity = val ? 0.696 : 1.17;
     fill.color.set(val ? '#90bfff' : '#ffe6c8');
     spot.position.set(-1.18, -0.61, 12.58);
+    spot.visible = val;
     spot.intensity = val ? 3.59 : 0;
     need = true;
   }
@@ -285,6 +289,7 @@ export function init(canvas, labels, events) {
   function spin(dx, dy) {
     if (flight || focus !== -1) return;
     if (follow) {
+      need = true;
       posing = false;
       actor.premultiply(quat().setFromAxisAngle(front, -dx * 0.007));
       pitch = clamp(pitch + dy * 0.004, 0.47, 1.3);
@@ -350,7 +355,7 @@ export function init(canvas, labels, events) {
     else if (!cursor) spin(dx, dy);
   });
   canvas.addEventListener('pointerup', (e) => {
-    contacts.delete(e.pointerId);
+    if (!contacts.delete(e.pointerId)) return;
     if (!cursor || paused || focus !== -1) return;
     cursor = null;
     const hit = screen(e.clientX, e.clientY);
@@ -364,11 +369,13 @@ export function init(canvas, labels, events) {
       auto = points.length ? points : null;
     }
   });
-  canvas.addEventListener('pointercancel', (e) => {
+  function cancelPointer(e) {
+    if (!contacts.delete(e.pointerId)) return;
     picked = -1;
     cursor = null;
-    contacts.delete(e.pointerId);
-  });
+  }
+  canvas.addEventListener('pointercancel', cancelPointer);
+  canvas.addEventListener('lostpointercapture', cancelPointer);
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -616,13 +623,41 @@ export function init(canvas, labels, events) {
   };
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let last = stamp(),
-    lastFrame = 0;
+    idleSince = last;
+  let contextLost = false;
+  const lastView = quat(),
+    lastProjection = new T.Matrix4(),
+    lastCamera = new T.Matrix4();
+  const invalidate = () => {
+    need = true;
+  };
+  still.addEventListener('change', invalidate);
+  document.fonts.ready.then(invalidate);
+  function resetInput() {
+    keys.clear();
+    contacts.clear();
+    cursor = aim = null;
+    picked = -1;
+    stick = [0, 0];
+    last = stamp();
+    need = true;
+  }
+  addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', resetInput);
+  canvas.addEventListener('webglcontextlost', () => {
+    contextLost = true;
+    resetInput();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false;
+    invalidate();
+  });
   function frame() {
     requestAnimationFrame(frame);
     const tm = stamp(),
       dt = Math.min(0.085, tm - last);
-    if (document.hidden) return;
-    if (
+    if (document.hidden || contextLost) return;
+    const idle =
       !need &&
       !flight &&
       !contacts.size &&
@@ -632,12 +667,13 @@ export function init(canvas, labels, events) {
       !stick[0] &&
       !stick[1] &&
       Math.abs(zoom - sZoom) < 0.002 &&
-      Math.abs(modeMix - Math.round(modeMix)) < 0.002 &&
-      tm - lastFrame < (paused ? 1 / 18 : 1 / 36)
-    )
+      Math.abs(modeMix - Math.round(modeMix)) < 0.002;
+    if (!idle) idleSince = tm;
+    // Reduced motion holds all animations at t=0. Allow proximity and pose
+    // to settle after a flight, then stop submitting duplicate GPU work.
+    if (idle && !aim && (tm - last < (paused ? 1 / 18 : 1 / 36) || (still.matches && tm - idleSince > 0.3)))
       return;
     last = tm;
-    lastFrame = tm;
     pose(dt, tm);
     effects.tick(tm, modeMix > 0.2, still.matches);
     season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
@@ -651,6 +687,12 @@ export function init(canvas, labels, events) {
       r.shadowMap.needsUpdate = true;
       lastShadow.copy(world.quaternion);
     }
+    const refreshLabels =
+      need ||
+      (!follow &&
+        (!lastView.equals(view) ||
+          !lastCamera.equals(camera.matrixWorldInverse) ||
+          !lastProjection.equals(camera.projectionMatrix)));
     need = false;
     r.clear();
     sky(r, w, h, still.matches ? 0 : tm, night);
@@ -662,11 +704,19 @@ export function init(canvas, labels, events) {
       labels.forEach((l, i) => l.classList.toggle('hot', hit === i));
       aim = null;
     }
-    updatelabels();
+    if (refreshLabels) {
+      updatelabels();
+      lastView.copy(view);
+      lastCamera.copy(camera.matrixWorldInverse);
+      lastProjection.copy(camera.projectionMatrix);
+    }
   }
   frame();
   return {
-    signName,
+    signName(name) {
+      signName(name);
+      invalidate();
+    },
     approach,
     visit,
     mode,

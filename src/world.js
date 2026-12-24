@@ -1,4 +1,5 @@
-import {lightFacade} from './signs.js';
+import { spatialView } from './visibility.js';
+import { lightFacade } from './signs.js';
 import { tree, meadowDetails } from './orchard.js';
 import { stone } from './paint.js';
 import { causeway, lighting, square, lamp, furniture } from './square.js';
@@ -157,7 +158,7 @@ export function makeWorld(world) {
     const s = ground(world, n);
     models[item.id](s);
     bake(s);
-    if(item.id) lightFacade(s);
+    if (item.id) lightFacade(s);
     sites.push(s);
     s.userData.site = item.id;
     obstacles.push({ n, size: 1.885 });
@@ -345,6 +346,8 @@ export function makeWorld(world) {
   bake(garden);
   shadow.submit();
   const effects = lighting(world, sites, lamps);
+  const localMeshes = [...garden.children, ...trees.children, ...fixed.children, ...world.children];
+  const selectVisible = spatialView(world, localMeshes, terrain, water.water);
   return {
     sites,
     obstacles,
@@ -355,6 +358,7 @@ export function makeWorld(world) {
     pickDeck: bridge.pickDeck,
     waterSurface: water.water,
     season(t, night, camera, near) {
+      selectVisible(camera);
       bridge.tick(t, night);
       water.tick(t, night, camera);
       insects(t, night, camera, near);

@@ -239,9 +239,11 @@ $('#enter').onclick = () => {
   if (engine?.near >= 0) openSite(engine.near);
 };
 const stick = $('#stick');
+let stickPointer = null,
+  stickBox;
 function drag(e) {
-  if (!stick.hasPointerCapture(e.pointerId)) return;
-  let r = stick.getBoundingClientRect(),
+  if (e.pointerId !== stickPointer) return;
+  const r = stickBox,
     x = e.clientX - r.left - r.width / 2,
     y = e.clientY - r.top - r.height / 2;
   let d = Math.max(r.width * 0.31, Math.hypot(x, y));
@@ -249,20 +251,26 @@ function drag(e) {
     (x / d) * r.width * 0.27 + 'px ' + (y / d) * r.width * 0.27 + 'px';
   engine?.setStick(x / d, -y / d);
 }
-function release() {
+function release(e) {
+  if (stickPointer === null || (e?.pointerId != null && e.pointerId !== stickPointer)) return;
+  const id = stickPointer;
+  stickPointer = null;
+  if (stick.hasPointerCapture(id)) stick.releasePointerCapture(id);
   stick.firstElementChild.style.translate = '';
   engine?.setStick(0, 0);
 }
 stick.onpointerdown = (e) => {
+  if (stickPointer !== null || e.button !== 0) return;
   stick.setPointerCapture(e.pointerId);
+  stickPointer = e.pointerId;
+  stickBox = stick.getBoundingClientRect();
   drag(e);
 };
 stick.onpointermove = drag;
-stick.onlostpointercapture = release;
-addEventListener('blur', () => {
-  engine?.keys.clear();
-  release();
-});
+stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = release;
+addEventListener('blur', release);
+addEventListener('resize', release);
+document.addEventListener('visibilitychange', release);
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey || modal.open) return;
   const code = e.code,
