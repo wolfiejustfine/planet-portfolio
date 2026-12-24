@@ -1,0 +1,464 @@
+import { init } from './engine.js';
+import { icon } from './icons.js';
+import { workshops, palettes } from './modules.js';
+const $ = (q) => document.querySelector(q),
+  $$ = (q) => [...document.querySelectorAll(q)];
+const sites = [
+  ['Дом автора', 'home', '#f17c39', 'author', 'Веб-публикация', 'Моя планета'],
+  ['Игровой центр', 'game', '#7348df', 'arcade', 'Игра', 'Таблица Шульте'],
+  ['Лаборатория', 'lab', '#0ca497', 'lab', 'Приложение', 'Палитра планеты'],
+  ['Кинотеатр', 'film', '#ed4c5c', 'movie', 'Анимация', 'Первый полёт'],
+  ['Студия звука', 'mic', '#d44da1', 'studio', 'Озвучка', 'Голос пилота'],
+  ['Павильон', 'prize', '#dc910b', 'exhibition', 'Презентация', 'Как я собрал планету'],
+];
+const modal = $('#modal');
+let data = {
+  name: 'Саша Орлов',
+  grade: '9',
+  bio: 'Привет! Я Саша. Люблю космос, игры и анимацию. Для каждой работы я построил отдельное здание. Можешь начать с игры или сразу заглянуть в кинотеатр.',
+  seen: [],
+  links: {},
+  palette: 0,
+  night: false,
+};
+// Preserve the pristine document to produce a portable, offline copy on request.
+const config = $('meta[name=planet-config]'),
+  placeholder = config.outerHTML;
+const sourceHTML = '<!doctype html>\n' + document.documentElement.outerHTML;
+let embedded = {};
+if (config.content)
+  try {
+    embedded = JSON.parse(decodeURIComponent(config.content));
+    Object.assign(data, embedded);
+  } catch {}
+const storageKey = 'planet.course.v1.' + (embedded.copyID || 'demo');
+function exportPlanet() {
+  const { name, grade, bio, links, palette, night } = data;
+  const next = config.cloneNode();
+  next.content = encodeURIComponent(
+    JSON.stringify({ name, grade, bio, links, palette, night, copyID: Date.now().toString(36) }),
+  );
+  const html = sourceHTML.replace(placeholder, () => next.outerHTML);
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Моя планета — ' + name + '.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 40000);
+}
+try {
+  Object.assign(data, JSON.parse(localStorage.getItem(storageKey)));
+} catch {}
+const save = () => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(data));
+    return true;
+  } catch {
+    return false;
+  }
+};
+const seen = new Set(data.seen.filter((n) => Number.isInteger(n) && n >= 0 && n < 6));
+let engine,
+  active = -1,
+  dispose = null,
+  tipTimer;
+const small = () => matchMedia('(pointer:coarse)').matches || innerWidth < 630;
+
+function hint(msg) {
+  $('#tip').textContent = msg;
+  $('#tip').classList.toggle('on', !!msg);
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => $('#tip').classList.remove('on'), 3600);
+}
+$$('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
+const symbol = (i) => '<span class="symbol" style="--c:' + sites[i][2] + '">' + icon(sites[i][1]) + '</span>';
+const labels = sites.map(([name, ic, color], i) => {
+  const l = document.createElement('button');
+  l.className = 'marker';
+  l.style.setProperty('--c', color);
+  l.innerHTML = symbol(i) + name;
+  l.onclick = () => openSite(i);
+  l.setAttribute('aria-label', name + ' · ' + sites[i][5]);
+  $('#labels').append(l);
+  return l;
+});
+function profile() {
+  $('#byline').textContent = data.name + ' · ' + data.grade + ' класс';
+}
+function progress() {
+  $('.trail').innerHTML = sites
+    .map((_, i) => '<i class="' + (seen.has(i) ? 'visited' : '') + '"></i>')
+    .join('');
+  $('#seen').textContent = 'Открыто ' + seen.size + ' из 6';
+  labels.forEach((b, i) => b.classList.toggle('done', seen.has(i)));
+  data.seen = [...seen];
+  save();
+}
+function updateMode(walk) {
+  $('#overview').setAttribute('aria-pressed', !walk);
+  $('#walk').setAttribute('aria-pressed', walk);
+  document.body.classList.toggle('walking', walk);
+  $('#enter').hidden = true;
+}
+function proximity(n) {
+  $('#enter').hidden = n < 0;
+  if (n >= 0) {
+    hint('');
+    $('#enter').innerHTML = icon(sites[n][1]) + sites[n][0] + (small() ? '' : ' · E');
+  }
+}
+function night(v) {
+  data.night = v;
+  engine?.setNight(v);
+  document.body.classList.toggle('dark', v);
+  const b = $('#night');
+  b.innerHTML = icon(v ? 'sun' : 'moon');
+  b.title = v ? 'Включить день' : 'Включить ночь';
+  b.setAttribute('aria-label', b.title);
+  save();
+}
+function palette(i) {
+  data.palette = palettes[i] ? i : 0;
+  const [name, land, sea] = palettes[data.palette];
+  engine?.recolor(land, sea);
+  document.body.style.setProperty('--shift', [0, -41, 153, 76][data.palette] + 'deg');
+  save();
+}
+function walk(v, reset = false) {
+  engine?.mode(v, reset);
+  hint(
+    v && !reset
+      ? small()
+        ? 'Джойстик или касание дорожки'
+        : 'Иди стрелками, клавишами WASD или кликом по дорожке'
+      : '',
+  );
+}
+try {
+  engine = init($('#view'), labels, { mode: updateMode, proximity, open: openSite });
+} catch (err) {
+  console.warn('Режим карты', err.message);
+  document.body.classList.add('no3d');
+  $('#stage').insertAdjacentHTML('afterbegin', '<section id="flat"><div id="mapImage"></div></section>');
+  $('#hud').insertAdjacentHTML(
+    'beforeend',
+    '<div id="viewInfo" class="glass">Карта 2D · Для прогулки нужен WebGL 2</div>',
+  );
+  $('#flat').append($('#labels'));
+  labels.forEach((l, i) => {
+    l.hidden = false;
+    l.style.translate = 'none';
+    const [x, y] = [
+      [30, 23],
+      [70, 23],
+      [83, 48],
+      [70, 74],
+      [30, 74],
+      [17, 48],
+    ][i];
+    const a = document.createElement('button');
+    a.className = 'area';
+    a.style.left = x + '%';
+    a.style.top = y + '%';
+    a.setAttribute('aria-label', sites[i][0]);
+    a.tabIndex = -1;
+    a.onclick = () => openSite(i);
+    $('#flat').append(a);
+  });
+}
+$('#cover').hidden = true;
+profile();
+progress();
+night(data.night);
+palette(data.palette);
+$('#profile').onclick = () => openSite(0);
+$('#walk').onclick = () => walk(true);
+$('#overview').onclick = () => walk(false, true);
+$('#reset').onclick = () => walk(engine.walking, true);
+$('#plus').onclick = () => engine.zoomBy(1.19);
+$('#minus').onclick = () => engine.zoomBy(1 / 1.19);
+$('#night').onclick = () => night(!data.night);
+$('#all').onclick = gallery;
+$('#help').onclick = help;
+$('#enter').onclick = () => {
+  if (engine?.near >= 0) openSite(engine.near);
+};
+const stick = $('#stick');
+function drag(e) {
+  if (!stick.hasPointerCapture(e.pointerId)) return;
+  let r = stick.getBoundingClientRect(),
+    x = e.clientX - r.left - r.width / 2,
+    y = e.clientY - r.top - r.height / 2;
+  let d = Math.max(r.width * 0.31, Math.hypot(x, y));
+  stick.firstElementChild.style.translate =
+    (x / d) * r.width * 0.27 + 'px ' + (y / d) * r.width * 0.27 + 'px';
+  engine?.setStick(x / d, -y / d);
+}
+function release() {
+  stick.firstElementChild.style.translate = '';
+  engine?.setStick(0, 0);
+}
+stick.onpointerdown = (e) => {
+  stick.setPointerCapture(e.pointerId);
+  drag(e);
+};
+stick.onpointermove = drag;
+stick.onlostpointercapture = release;
+addEventListener('blur', () => {
+  engine?.keys.clear();
+  release();
+});
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || modal.open) return;
+  const code = e.code,
+    idx = Number(e.key) - 1;
+  if (sites[idx]) {
+    if (!e.repeat) openSite(idx);
+    return;
+  }
+  if (!engine) {
+    if (code === 'KeyT') gallery();
+    return;
+  }
+  if (/^(Key[WASD]|Arrow)/.test(code)) {
+    e.preventDefault();
+    if (!engine.walking) walk(true);
+    engine.keys.add(code);
+    return;
+  }
+  if (/^Shift/.test(code)) {
+    engine.keys.add(code);
+    return;
+  }
+  if (code === 'Equal' || code === 'NumpadAdd') {
+    engine.zoomBy(1.14);
+    return;
+  }
+  if (code === 'Minus' || code === 'NumpadSubtract') {
+    engine.zoomBy(1 / 1.14);
+    return;
+  }
+  if (e.repeat) return;
+  if (code === 'KeyE' && engine.near >= 0) openSite(engine.near);
+  if (code === 'KeyP') walk(!engine.walking, true);
+  if (code === 'KeyR' || code === 'Escape') walk(false, true);
+  if (code === 'KeyT') gallery();
+  if (code === 'KeyN') night(!data.night);
+  if (code === 'F1') {
+    e.preventDefault();
+    help();
+  }
+});
+addEventListener('keyup', (e) => engine?.keys.delete(e.code));
+function address(hash = '') {
+  const next = hash ? '#' + hash : '';
+  if (location.hash === next) return;
+  try {
+    history.replaceState(null, '', location.href.split('#')[0] + next);
+  } catch {}
+}
+function leave() {
+  dispose?.();
+  dispose = null;
+  if (active !== -1) engine?.leaveSite();
+  active = -1;
+  document.body.classList.remove('open');
+  address();
+}
+function dismiss() {
+  leave();
+  modal.close();
+  modal.replaceChildren();
+  engine?.pause(false);
+  if (engine?.walking) proximity(engine.near);
+}
+modal.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  dismiss();
+});
+modal.addEventListener('click', (e) => {
+  if (e.target !== modal) return;
+  const r = modal.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dismiss();
+});
+const cross =
+  '<button class="xclose" aria-label="Закрыть" title="Закрыть (Esc)">' + icon('close') + '</button>';
+function show(type, markup) {
+  engine?.pause(true);
+  hint('');
+  release();
+  modal.className = type;
+  modal.innerHTML = markup;
+  $('.xclose').onclick = dismiss;
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+  $('.xclose').focus({ preventScroll: true });
+}
+function gallery() {
+  leave();
+  show(
+    'catalog',
+    '<header><h2 id="modalName">Все работы</h2>' +
+      cross +
+      '</header><div class="catalogList">' +
+      sites
+        .map(
+          ([name, ic, color, id, kind, title], i) =>
+            '<button data-site="' +
+            i +
+            '" style="--tint:' +
+            color +
+            '">' +
+            symbol(i) +
+            '<span><small>0' +
+            (i + 1) +
+            ' · ' +
+            kind +
+            '</small><b>' +
+            title +
+            '</b><em>' +
+            name +
+            '</em></span>' +
+            (seen.has(i) ? icon('check') : icon('next')) +
+            '</button>',
+        )
+        .join('') +
+      '</div>',
+  );
+  $$('[data-site]').forEach((b, i) => (b.onclick = () => openSite(i)));
+}
+function help() {
+  leave();
+  const tips = [
+    ['Повернуть планету', 'Потяни мышью или пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
+    [
+      'Открыть работу',
+      'Нажми на здание, его название или цифру от 1 до 6. В меню «Все работы» можно выбрать любой проект.',
+    ],
+    [
+      'Гулять',
+      'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. У входа нажми E или кнопку с названием здания.',
+    ],
+    ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
+    [
+      'Собрать портфолио',
+      'В Доме автора можно изменить профиль. В каждом здании можно добавить ссылку на свою работу. Чтобы перенести планету на другой компьютер, скачай её в Доме автора.',
+    ],
+  ];
+  if (!engine) {
+    tips[0] = [
+      'Карта 2D',
+      'В этом браузере нет WebGL 2. Выбирай работы на карте или в меню. Для прогулки понадобится браузер с поддержкой WebGL 2.',
+    ];
+    tips.splice(2, 2);
+  }
+  show(
+    'guide',
+    '<header><h2 id="modalName">Управление</h2>' +
+      cross +
+      '</header>' +
+      tips.map(([t, h]) => '<h3>' + t + '</h3><p>' + h + '</p>').join(''),
+  );
+}
+function validLink(str) {
+  try {
+    let u = new URL(str);
+    return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+function attach(i) {
+  const el = $('#attach'),
+    url = validLink(data.links[i]);
+  el.innerHTML =
+    (url
+      ? '<a class="visit" target="_blank" rel="noopener noreferrer">' +
+        icon('link') +
+        'Открыть мою работу ↗</a>'
+      : '') +
+    '<button id="editLink" class="textAction">' +
+    icon(url ? 'edit' : 'link') +
+    (url ? 'Изменить' : 'Добавить ссылку на работу') +
+    '</button>';
+  if (url) el.querySelector('a').href = url;
+  $('#editLink').onclick = () => {
+    el.innerHTML =
+      '<form id="urlForm"><label for="workURL">Ссылка на работу</label><input id="workURL" type="url" maxlength="1600" placeholder="https://…" autocomplete="off"><div class="inline"><button class="action">Сохранить</button><button type="button" class="textAction" id="cancelLink">Отмена</button></div><small>Хранится только в этом браузере. Очисти поле, чтобы убрать ссылку.</small></form>';
+    const inp = $('#workURL');
+    inp.value = url;
+    inp.focus();
+    inp.oninput = () => inp.setCustomValidity('');
+    $('#cancelLink').onclick = () => attach(i);
+    $('#urlForm').onsubmit = (e) => {
+      e.preventDefault();
+      let value = inp.value.trim();
+      if (value && !validLink(value)) {
+        inp.setCustomValidity('Используй адрес с https:// или http://');
+        inp.reportValidity();
+        return;
+      }
+      data.links[i] = validLink(value);
+      save();
+      attach(i);
+    };
+  };
+}
+function openSite(i) {
+  if (!sites[i]) return;
+  dispose?.();
+  dispose = null;
+  active = i;
+  seen.add(i);
+  progress();
+  address(sites[i][3]);
+  engine?.focusSite(i);
+  document.body.classList.add('open');
+  const [name, ic, color, id, kind, title] = sites[i];
+  show(
+    'sheet',
+    '<header>' +
+      symbol(i) +
+      '<div class="site"><small>Модуль ' +
+      (i + 1) +
+      ' из 6 · ' +
+      kind +
+      '</small><strong>' +
+      name +
+      '</strong></div>' +
+      cross +
+      '</header>' +
+      '<section class="work"><h2 id="modalName">' +
+      title +
+      '</h2><div id="demo"></div><div id="attach"></div></section>' +
+      '<footer><button class="textAction" id="catalog">' +
+      icon('grid') +
+      'Все работы</button><button id="forward" class="action">' +
+      (i === 5 ? 'На планету' : 'Дальше') +
+      icon(i === 5 ? 'globe' : 'next') +
+      '</button></footer>',
+  );
+  modal.style.setProperty('--tint', color);
+  $('#catalog').onclick = gallery;
+  $('#forward').onclick = i === 5 ? dismiss : () => openSite(i + 1);
+  attach(i);
+  dispose = workshops[i]({
+    data,
+    save,
+    profile,
+    palette,
+    night,
+    openSite,
+    exportPlanet,
+    $,
+    el: $('#demo'),
+    icon,
+  });
+}
+function route() {
+  const id = sites.findIndex((s) => s[3] === location.hash.slice(1));
+  if (id !== -1) openSite(id);
+  else if (modal.open) dismiss();
+}
+addEventListener('hashchange', route);
+route();

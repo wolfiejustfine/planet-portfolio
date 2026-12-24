@@ -1,0 +1,6 @@
+node_modules/
+*.zip
+/planet-portfolio/
+.env*
+.DS_Store
+*.log
