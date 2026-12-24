@@ -1,4 +1,7 @@
 const paths = {
+  volume: '<path d="M3 9h4l5-4v14l-5-4H3zM15 8.5a5 5 0 0 1 0 7M18 5a10 10 0 0 1 0 14"/>',
+  mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
+  jump: '<path d="M12 17V4m-6 6 6-6 6 6M5 20h14" stroke-width="2.7"/>',
  comet:'<path d="m8 10-1 3-4 2 3 2 1 4 3-3 4 .5-2-4 1-3-3 .5Z" fill="currentColor"/><path d="m5 10 7-7m0 4 5-5m0 9 5-5m-6 10 6-6"/>',
  orbit:'<circle cx="11" cy="13" r="7.5"/><path d="M4.6 9.5C-3 16 0 21 11 15s14-12 5-9M19 1v6m-3-3h6M18 18v4m-2-2h4" stroke-width="1.8"/>',
  compass:'<circle cx="12" cy="12" r="9.5"/><path d="m16.6 7.4-3 6.2-6.2 3 3-6.2z"/>',

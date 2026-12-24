@@ -101,12 +101,12 @@ function shift(a, b, x, y, width, height) {
     let before = await photo();
     for (const sign of [1, -1]) {
       await page.mouse.move(750, 430);
-      await page.mouse.down();
+      await page.mouse.down({ button: 'right' });
       for (let j = 1; j <= 20; j++) {
         await page.mouse.move(750 + sign * j * 175 / 20, 430);
         await tick(1);
       }
-      await page.mouse.up();
+      await page.mouse.up({ button: 'right' });
       await tick(2);
       const after = await photo();
       const far = shift(before, after, 1398, 230, 188, 140);

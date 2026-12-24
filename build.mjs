@@ -4,7 +4,7 @@ const r = (f) => fs.readFileSync(f, 'utf8');
 const { outputFiles } = await build({
   entryPoints: ['src/app.js'],
   bundle: true,
-  loader: { '.glb': 'binary', '.webp': 'dataurl', '.png': 'dataurl' },
+  loader: { '.glb': 'binary', '.flac': 'binary', '.webp': 'dataurl', '.png': 'dataurl' },
   format: 'iife',
   target: 'es2020',
   minify: true,

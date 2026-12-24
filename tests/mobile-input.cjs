@@ -27,7 +27,7 @@ const assert = require('node:assert/strict');
         return draw.apply(this, arguments);
       };
     });
-    await p.goto(pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href);
+    await p.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '../dist/index.html'))).href);
     await p.evaluate(() => document.fonts.ready);
     assert(!(await p.locator('#flat').count()));
     const wait = (t) => p.waitForTimeout(t),

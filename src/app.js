@@ -2,6 +2,7 @@ import { createAtlas } from './atlas.js';
 import { destinations, guestProject } from './guests.js';
 import { outlooks } from './terrain.js';
 import { init } from './engine.js';
+import { sounds } from './sounds.js';
 import { icon } from './icons.js';
 import { workshops, palettes } from './modules.js';
 const $ = (q) => document.querySelector(q),
@@ -28,6 +29,7 @@ let data = {
 const config = $('meta[name=planet-config]'),
   placeholder = config.outerHTML;
 const sourceHTML = '<!doctype html>\n' + document.documentElement.outerHTML;
+const audio = sounds();
 let embedded = {};
 if (config.content)
   try {
@@ -140,12 +142,12 @@ function walk(v, reset = false) {
     v && !reset
       ? small()
         ? 'Джойстик или касание дорожки'
-        : 'Иди стрелками, клавишами WASD или кликом по дорожке'
+          : 'WASD — идти · Пробел — прыгнуть · ПКМ — повернуть камеру'
       : '',
   );
 }
 try {
-  engine = init($('#view'), labels, { mode: updateMode, proximity, open: openSite });
+  engine = init($('#view'), labels, { mode: updateMode, proximity, open: openSite, audio });
 } catch (err) {
   console.warn('Режим карты', err.message);
   document.body.classList.add('no3d');
@@ -240,6 +242,27 @@ $('#reset').onclick = () => walk(engine.walking, true);
 $('#plus').onclick = () => engine.zoomBy(1.19);
 $('#minus').onclick = () => engine.zoomBy(1 / 1.19);
 $('#night').onclick = () => night(!data.night);
+function updateSound() {
+  const b = $('#sound');
+  b.innerHTML = icon(audio.muted ? 'mute' : 'volume');
+  b.title = audio.muted ? 'Включить звуки' : 'Выключить звуки';
+  b.setAttribute('aria-pressed', String(!audio.muted));
+}
+updateSound();
+$('#sound').onclick = () => {
+  audio.toggle();
+  updateSound();
+};
+$('#jump').onpointerdown = (e) => {
+  if (e.button === 0) engine?.jump();
+};
+$('#jump').onclick = (e) => {
+  if (!e.detail) engine?.jump();
+};
+$('#hud').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (button && !['sound', 'jump', 'enter'].includes(button.id)) audio.button();
+}, true);
 $('#all').onclick = gallery;
 $('#help').onclick = help;
 $('#enter').onclick = () => {
@@ -278,7 +301,10 @@ stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = release
 addEventListener('blur', release);
 addEventListener('resize', release);
 document.addEventListener('visibilitychange', release);
+let keyboardFocus = false;
+document.addEventListener('pointerdown', () => { keyboardFocus = false; }, true);
 addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') keyboardFocus = true;
   if (e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
   if (e.code === 'KeyU' && !e.repeat) {
     openAtlas();
@@ -298,7 +324,17 @@ addEventListener('keydown', (e) => {
     if (code === 'KeyT') gallery();
     return;
   }
+  if (code === 'Space') {
+    if (keyboardFocus && e.target.closest('button')) return;
+    e.preventDefault();
+    if (!e.repeat) {
+      if (!engine.walking) walk(true);
+      engine.jump();
+    }
+    return;
+  }
   if (/^(Key[WASD]|Arrow)/.test(code)) {
+    keyboardFocus = false;
     e.preventDefault();
     if (!engine.walking) walk(true);
     engine.keys.add(code);
@@ -348,6 +384,7 @@ function clearDialog() {
   modal.close();
   modal.replaceChildren();
   engine?.pause(false);
+  audio.outside(true);
   if (engine?.walking) proximity(engine.near);
 }
 modal.addEventListener('cancel', (e) => {
@@ -362,6 +399,7 @@ modal.addEventListener('click', (e) => {
 const cross =
   '<button class="xclose" aria-label="Закрыть" title="Закрыть (Esc)">' + icon('close') + '</button>';
 function show(type, markup) {
+  audio.outside(false);
   engine?.pause(true);
   hint('');
   release();
@@ -410,7 +448,7 @@ function gallery() {
 function help() {
   leave();
   const tips = [
-    ['Повернуть планету', 'Потяни мышью или пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
+    ['Повернуть камеру', 'Зажми правую кнопку мыши и потяни. На экране проведи пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
     [
       'Открыть работу',
       'Нажми на здание, его название или цифру от 1 до 6. В меню «Все работы» можно выбрать любой проект.',
@@ -419,6 +457,8 @@ function help() {
       'Гулять',
       'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. Нажми M или открой «Места». В разделе «Природа» выбери маршрут, в разделе «Здания» можно встать у любого входа. Нажми E или кнопку с названием здания, чтобы открыть работу.',
     ],
+    ['Прыгнуть', 'Нажми пробел или кнопку со стрелкой вверх рядом с масштабом. Чтобы разбежаться, удерживай Shift во время ходьбы.'],
+    ['Звуки прогулки', 'Нажми на динамик, чтобы выключить или включить звуки. Игра запомнит твой выбор.'],
     ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
     [
       'Собрать портфолио',
@@ -435,7 +475,7 @@ function help() {
       'Карта 2D',
       'В этом браузере нет WebGL 2. Выбирай работы на карте или в меню. Для прогулки понадобится браузер с поддержкой WebGL 2.',
     ];
-    tips.splice(2, 2);
+      tips.splice(2, 4);
   }
   show(
     'guide',
@@ -650,6 +690,7 @@ function route(allowFlight = true) {
     transit = 0;
     if (key !== current) switchPlanet(key, animate);
     engine?.cover(onMap);
+      audio.outside(!onMap);
     if (onMap) {
       atlas.show(current, selected);
     } else {
@@ -660,6 +701,7 @@ function route(allowFlight = true) {
   }
   if (key !== current && allowFlight && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     engine?.cover(true);
+    audio.outside(false);
     atlas.fly(key);
     transit = setTimeout(() => reveal(index < 0 && !onMap), 780);
   } else reveal();

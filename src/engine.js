@@ -6,6 +6,7 @@ import * as T from 'three';
 import { PI, R, v, front, dir, group, glow, clearGeometryCache } from './shapes.js';
 import { traveller } from './traveller.js';
 import { gait, WALK, RUN, WALK_SCALE } from './gait.js';
+import { jumpMotion } from './jump.js';
 import { silhouette } from './silhouette.js';
 import { places, turf, waterMat, makeWorld } from './world.js';
 import { makeSky } from './sky.js';
@@ -88,6 +89,8 @@ export function init(canvas, labels, events) {
   const hero = traveller(player);
   const outline = silhouette(player);
   const stride = gait();
+  const jump = jumpMotion();
+  const audio = events.audio;
   const lastDirection = new T.Vector2();
   const probe = v();
   // Sample the same walkable deck or terrain used for collisions. Express
@@ -194,6 +197,7 @@ export function init(canvas, labels, events) {
   let homeView = null,
     movementRemainder = 0;
   function moveCamera(goal, dur = 0.74, go = false) {
+    jump.reset();
     stride.reset();
     lastDirection.set(0, 0);
     aim = null;
@@ -294,6 +298,7 @@ export function init(canvas, labels, events) {
   }
   function setNear(n) {
     if (n !== near) {
+      if (n >= 0 && follow && focus < 0 && !paused) audio.door();
       near = n;
       events.proximity(n);
     }
@@ -346,15 +351,28 @@ export function init(canvas, labels, events) {
     picked = -1;
     if (site >= 0 && !paused && focus < 0) events.open(site);
   });
-  canvas.addEventListener('pointerdown', (e) => {
+  for (const surface of [canvas, ...labels]) {
+    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+    surface.addEventListener('pointerdown', pointerDown);
+  }
+  function pointerDown(e) {
     picked = -1;
-    if (e.button !== 0 || paused || focus !== -1) return;
+    const right = e.pointerType === 'mouse' && e.button === 2;
+    if (e.currentTarget !== canvas && !right) return;
+    if ((!right && e.button !== 0) || paused || focus !== -1) return;
     canvas.setPointerCapture(e.pointerId);
-    contacts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    cursor = contacts.size === 1 ? { x: e.clientX, y: e.clientY } : null;
+    contacts.set(e.pointerId, {
+      x: e.clientX, y: e.clientY, rotate: right || e.pointerType !== 'mouse',
+    });
+    cursor = !right && contacts.size === 1 ? { x: e.clientX, y: e.clientY } : null;
+    if (right) {
+      aim = null;
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
     if (auto) stride.speed = 0;
     auto = null;
-  });
+  }
   canvas.addEventListener('pointermove', (e) => {
     const c = contacts.get(e.pointerId);
     if (!c) {
@@ -368,10 +386,11 @@ export function init(canvas, labels, events) {
     c.y = e.clientY;
     if (cursor && Math.hypot(c.x - cursor.x, c.y - cursor.y) > 5) cursor = null;
     if (l > 0) zoomBy(distance() / l);
-    else if (!cursor) spin(dx, dy);
+    else if (!cursor && c.rotate) spin(dx, dy);
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!contacts.delete(e.pointerId)) return;
+    if (e.pointerType === 'mouse') aim = [e.clientX, e.clientY];
     if (!cursor || paused || focus !== -1) return;
     cursor = null;
     const hit = screen(e.clientX, e.clientY);
@@ -387,6 +406,7 @@ export function init(canvas, labels, events) {
   });
   function cancelPointer(e) {
     if (!contacts.delete(e.pointerId)) return;
+    canvas.style.cursor = follow ? 'crosshair' : 'grab';
     picked = -1;
     cursor = null;
   }
@@ -447,7 +467,14 @@ export function init(canvas, labels, events) {
         normal.copy(next);
       }
     }
+    const leg = Math.floor(stride.phase / PI);
     stride.advance(travelled, dt);
+    if (jump.active) {
+      jump.tick(dt, floor(normal), audio);
+      if (!jump.active) need = true;
+    } else if (leg !== Math.floor(stride.phase / PI) && travelled > 0.001) {
+      audio.step(normal, stride.weight, stride.run);
+    }
     view.copy(actor);
     let id = -1,
       best = 100;
@@ -497,12 +524,15 @@ export function init(canvas, labels, events) {
     const local = actor.clone().invert(),
       n = front.clone().applyQuaternion(local);
     const elev = floor(n);
-    player.position.copy(n).multiplyScalar(R + elev + lift);
+    const height = lift + jump.height;
+    player.position.copy(n).multiplyScalar(R + elev + height);
     player.scale.setScalar(mix(1.13, WALK_SCALE, modeMix));
-    footShadow.position.y = 0.024 - lift / player.scale.y;
-    footShadow.material.opacity = 0.62 / (1 + lift * 3);
+    footShadow.position.y = 0.024 - height / player.scale.y;
+    footShadow.material.opacity = 0.62 / (1 + height * 3);
     player.quaternion.copy(local).multiply(quat().setFromAxisAngle(X, PI / 2));
-    hero.pose(tm, stride.phase, stride.weight, heading, stride.run, follow && !flight ? support : null);
+    hero.pose(tm, stride.phase, stride.weight, heading, stride.run,
+      follow && !flight && !jump.height ? support : null, jump.tuck, jump.compression);
+    audio.environment(n, modeMix, night);
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
 
@@ -696,6 +726,8 @@ export function init(canvas, labels, events) {
   still.addEventListener('change', invalidate);
   document.fonts.ready.then(invalidate);
   function resetInput() {
+    jump.reset();
+    canvas.style.cursor = follow ? 'crosshair' : 'grab';
     stride.reset();
     lastDirection.set(0, 0);
     keys.clear();
@@ -728,6 +760,7 @@ export function init(canvas, labels, events) {
       !contacts.size &&
       !keys.size &&
       !auto &&
+      !jump.active &&
       stride.weight < 0.001 &&
       !stick[0] &&
       !stick[1] &&
@@ -749,6 +782,7 @@ export function init(canvas, labels, events) {
       (zoomChanging && Math.abs(zoom - sZoom) < 0.002) ||
       lastShadow.angleTo(world.quaternion) > 0.001 ||
       flight ||
+      jump.active ||
       stride.weight > 0.001 ||
       Math.abs(peek - Math.round(peek)) > 0.01
     ) {
@@ -805,11 +839,18 @@ export function init(canvas, labels, events) {
     get walking() {
       return follow;
     },
+    jump() {
+      if (follow && !paused && !covered && !contextLost && focus < 0) {
+        jump.request();
+        need = true;
+      }
+    },
     setStick(x, y) {
       stick = [x, y];
     },
     pause(v) {
       paused = v;
+      jump.reset();
       stride.reset();
       keys.clear();
       stick = [0, 0];

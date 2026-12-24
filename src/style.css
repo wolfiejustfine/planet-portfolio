@@ -441,6 +441,34 @@ body.dark .night {
   background: #fff;
   box-shadow: 0 3px 9px #27225a33;
 }
+#jump {
+  display: none;
+  position: absolute;
+  bottom: 10px;
+  right: calc(100% + 13px);
+  width: 58px;
+  height: 58px;
+  min-height: 0;
+  padding: 0;
+  touch-action: none;
+}
+#jump .ico { width: 28px; height: 28px; }
+@media (pointer: coarse), (max-width: 760px) {
+  .walking #jump { display: flex; }
+}
+@media (max-width: 630px) and (orientation: landscape) {
+  .walking #jump { bottom: 65px; width: 52px; height: 52px; }
+}
+@media (min-width: 631px) and (max-width: 800px) {
+  .walking #jump { bottom: 0; }
+}
+@media (max-width: 730px), (min-width: 851px) and (max-width: 960px) {
+  #sound {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+  }
+}
 dialog[open] ~ #toast {
   display: none;
 }
@@ -1088,6 +1116,7 @@ blockquote {
   stroke-width: 1.7;
 }
 .no3d #zoom,
+.no3d #sound,
 .no3d #modes,
 .no3d #view {
   display: none;

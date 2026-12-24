@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/landscape.mjs && node tests/geometry.mjs && node tests/gait.mjs",
+    "test": "node tests/landscape.mjs && node tests/geometry.mjs && node tests/gait.mjs && node tests/jump.mjs",
+    "test:controls": "node tests/controls.cjs",
     "test:mobile": "node tests/mobile-perf.cjs",
     "test:quality": "node tests/mobile-quality.cjs",
     "test:touch": "node tests/mobile-input.cjs",

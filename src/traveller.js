@@ -344,7 +344,8 @@ export function traveller(parent) {
   lantern.position.set(0.007, -0.411, 0.05);
   arms[1].forearm.add(lantern);
   body.add(head, arms[0].upper, arms[1].upper, legs[0].thigh, legs[1].thigh);
-  function pose(time, phase, weight, heading, run = 0, ground = null) {
+  function pose(time, phase, weight, heading, run = 0, ground = null, tuck = 0, land = 0) {
+    weight *= 1 - 0.86 * tuck;
     const stride = Math.cos(phase) * weight;
     const sway = Math.sin(phase) * weight;
     body.rotation.y = heading + 0.065 * stride;
@@ -359,9 +360,9 @@ export function traveller(parent) {
       const side = i * 2 - 1;
       const arm = arms[i];
       arm.upper.rotation.set(
-        side * stride * (i ? 0.29 : 0.66 + run * 0.19) - 0.07,
+        side * stride * (i ? 0.29 : 0.66 + run * 0.19) - 0.07 - (i ? 0.33 : 0.92) * tuck,
         0,
-        side * (0.294 + 0.05 * weight),
+        side * (0.294 + 0.05 * weight + 0.36 * tuck + 0.19 * land),
         'ZXY',
       );
       arm.elbow.rotation.x = i ? -0.18 * weight : -0.46 * weight - 0.31 * stride - 0.28 * run;
@@ -375,8 +376,8 @@ export function traveller(parent) {
       const reach = weight * (t <= stance
         ? 0.108 + n * (1.48 + n * (0.118 + 0.28 * n))
         : 0.9125 - 1.55 * u * u * (3 - 2 * u));
-      const knee = 0.16 * weight + (1.60 + 0.25 * run) * swing;
-      const hip = reach - 0.64 * knee + 0.22 * swing;
+      const knee = 0.16 * weight + (1.60 + 0.25 * run) * swing + 1.38 * tuck + 0.86 * land;
+      const hip = reach - 0.64 * knee + 0.22 * swing + side * 0.31 * tuck;
       const tilt = hip + knee,
         tip = Math.sin(tilt);
       const { thigh, shin } = legs[i];
@@ -393,7 +394,8 @@ export function traveller(parent) {
       sole = Math.min(sole, ankle - foot - rise);
     }
     const flight = Math.max(0, 1 - (Math.sin(phase) / Math.max(0.001, Math.cos(stance * Math.PI / 2))) ** 2);
-    body.position.y = 0.006 - sole + 0.059 * run * flight + 0.004 * Math.sin(time * 2.7) * (1 - weight);
+    body.position.y = 0.006 - sole * (1 - tuck) + 0.059 * run * flight * (1 - tuck)
+      + 0.004 * Math.sin(time * 2.7) * (1 - weight);
     lantern.quaternion.copy(arms[1].upper.quaternion).multiply(arms[1].elbow.quaternion).invert();
     lantern.rotateX(0.095 * sway - 0.036 * stride + 0.025 * Math.sin(time * 1.68));
   }
