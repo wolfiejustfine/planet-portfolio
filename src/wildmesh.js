@@ -2,6 +2,7 @@ import * as T from 'three';
 import { R, tau, PI, v, group, ball, cyl, hoop, star, rod, bake, special, north } from './shapes.js';
 import { dice, softMap } from './paint.js';
 import { smooth } from './terrain.js';
+import { soilTints } from './meadow.js';
 import { wilderness } from './wilderness.js';
 
 const { sin, cos, max } = Math;
@@ -19,6 +20,7 @@ const meadowTints = [null, ['#ffbd50', '#ff8a36'], ['#c595fb', '#a669d4'], ['#a8
 
 function landform(region, near) {
   const { id, bio, sample, palette } = region;
+  const shade = soilTints(region);
   const grid = near ? 256 : 112;
   const geo = new T.SphereGeometry(R, grid, grid * 0.625);
   const a = geo.attributes.position,
@@ -45,6 +47,7 @@ function landform(region, near) {
       .lerp(stops[2], smooth(shelf * 0.28, shelf * 1.25, h + texture * 0.31))
       .lerp(stops[3], smooth(0.32, 0.93, h + texture))
       .lerp(stops[4], smooth(0.89, 1.58, h + texture));
+    shade(c, n, h);
     c.multiplyScalar(0.94 + texture + 0.096 * sin(16 * n.x + 9 * n.z) * cos(14 * n.y));
     colors.push(c.r, c.g, c.b);
     c.copy(tide[0]).lerp(tide[1], smooth(heat ? -0.35 : -0.49, 0.02, h));
@@ -141,6 +144,36 @@ function pine(g, rng, detail) {
       }
   }
 }
+// Rounded clusters graduate from cool shadow at the base to sunlit leaf tips.
+// Share the small set of coloured sphere templates across all trees.
+const crowns = new Map();
+function crown(g, c, x, y, z, w, h, d, l) {
+  const tree = ball(g, c, x, y, z, w, h, d, l);
+  const key = c + '-' + l;
+  if (!crowns.has(key)) {
+    const geo = tree.geometry.clone();
+    const p = geo.attributes.position,
+      rgb = [];
+    const base = new T.Color(c),
+      low = base.clone().multiplyScalar(0.48).lerp(new T.Color('#24548b'), 0.14);
+    const top = base.clone().lerp(new T.Color('#fff67f'), 0.28);
+    const tint = new T.Color();
+    for (let i = 0; i < p.count; i++) {
+      const a = p.getX(i),
+        b = p.getY(i),
+        f = p.getZ(i);
+      const q = b + 0.068 * sin(a * 8 + f * 10);
+      tint
+        .copy(low)
+        .lerp(base, smooth(-1, 0.11, q))
+        .lerp(top, smooth(0.24, 1, q));
+      rgb.push(tint.r, tint.g, tint.b);
+    }
+    geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+    crowns.set(key, geo);
+  }
+  tree.geometry = crowns.get(key);
+}
 function tree(g, c, rng, detail) {
   const wood = '#804237',
     tilt = rng() * 0.35 - 0.17;
@@ -148,24 +181,31 @@ function tree(g, c, rng, detail) {
   rod(g, wood, [0, 0.46, 0], [0.44, 1, 0.08], 0.074);
   rod(g, wood, [0, 0.62, 0], [-0.37, 1.31, -0.1], 0.078);
   const l = detail ? 13 : 9;
-  ball(g, c, 0, 1.56, 0, 0.717, 0.88, 0.68, l);
-  ball(g, c, 0.445, 1.19, 0.13, 0.544, 0.586, 0.513, l);
-  ball(g, c, -0.444, 1.34, 0.04, 0.5, 0.677, 0.54, l);
-  if (detail) {
-    ball(g, c, 0.05, 1.26, 0.4, 0.576, 0.574, 0.46, 10);
-    if (rng() < 0.45)
-      for (let i = 0; i < 4; i++)
-        ball(
-          g,
-          '#ffb833',
-          0.67 * sin(i * 1.8),
-          1.2 + rng() * 0.46,
-          0.68 * cos(i * 1.8),
-          0.085,
-          0.102,
-          0.087,
-          8,
-        );
+  crown(g, c, 0, 1.58, 0, 0.733, 0.871, 0.69, l);
+  crown(g, c, 0.445, 1.22, 0.13, 0.544, 0.596, 0.526, l);
+  crown(g, c, -0.444, 1.34, 0.04, 0.5, 0.677, 0.54, l);
+  if (!detail) return;
+  crown(g, c, 0.05, 1.26, 0.4, 0.576, 0.574, 0.46, 10);
+  const fruit = rng() < 0.58;
+  for (let i = 0; i < 5; i++) {
+    const a = 2.399 * i,
+      radius = 0.48 + 0.16 * rng();
+    const size = 0.21 + 0.154 * rng();
+    const dx = cos(a),
+      dz = sin(a);
+    crown(g, c, dx * radius, 1.72 + rng() * 0.31, dz * radius, size, size * 0.94, size, 8);
+    if (fruit && i < 4) {
+      const right = dx >= 0;
+      const x = (right ? 0.445 : -0.444) + dx * (right ? 0.545 : 0.507);
+      const y = (right ? 1.22 : 1.34) + 0.24 * (rng() - 0.5);
+      const z = (right ? 0.13 : 0.04) + dz * (right ? 0.53 : 0.54);
+      ball(g, i % 2 ? '#ff8b38' : '#ffce46', x, y, z, 0.099, 0.117, 0.099, 8);
+      ball(g, '#bee945', x - 0.053, y + 0.113, z, 0.089, 0.028, 0.051, 7).rotation.z = -0.42;
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = i * 1.57;
+    rod(g, wood, [0, 0.21, 0], [0.28 * cos(x), -0.038, 0.28 * sin(x)], 0.071, 6);
   }
 }
 function mushroom(g, c, rng, detail) {
@@ -178,17 +218,19 @@ function mushroom(g, c, rng, detail) {
     const a = j * 2.399,
       r = 0.27 + 0.59 * rng(),
       size = 0.075 + 0.076 * rng();
-    ball(
+    const capY = Math.sqrt(1 - r * r);
+    const dot = ball(
       g,
-      j % 2 ? '#ffe9fa' : sun,
+      j % 2 ? '#fff5ed' : sun,
       cos(a) * r,
-      h + 0.08 + 0.625 * Math.sqrt(1 - r * r),
+      h + 0.078 + 0.64 * capY,
       sin(a) * r,
       size,
-      size * 0.46,
+      size * 0.348,
       size,
-      8,
+      9,
     );
+    dot.quaternion.setFromUnitVectors(north, v(cos(a) * r, capY / 0.64, sin(a) * r).normalize());
   }
 }
 function palm(g, rng, detail) {
@@ -361,41 +403,16 @@ function decorate(g, p, bio, id, detail) {
   } else tree(g, tint, rand, detail);
 }
 function scatter(g, { id, bio, crumbs }) {
-  // Separate low tufts and stones from solid trunks. None of these low
-  // decorative details are used as colliders.
+  // Small stones are decorative. They do not obstruct footsteps.
   for (const p of crumbs) {
-    const patch = stand(g, { ...p, h: p.h + 0.022 }),
-      rng = dice(p.seed);
-    const c = bio.leaves[Math.floor(rng() * 3)],
-      kind = rng();
+    const rng = dice(p.seed);
+    const kind = rng();
     if (kind < 0.28 || id === 'magma' || id === 'aurora') {
+      const patch = stand(g, { ...p, h: p.h + 0.022 });
       const rock = id === 'aurora' && kind > 0.5 ? '#f7fdff' : bio.rocks[Math.floor(rng() * 3)];
       ball(patch, rock, 0, 0, 0, 1.04, 0.7, 0.84, 6);
       if (kind < 0.25) ball(patch, rock, 1.08, 0.06, -0.6, 0.59, 0.56, 0.52, 6);
       if (id === 'magma' && kind > 0.8) cyl(patch, fire, 0, 0.7, 0, 0.05, 0.41, 1.25, 5);
-    } else {
-      const vivid = id === 'neon' || id === 'fantasy';
-      const leaf = vivid ? c : id === 'home' || id === 'ocean' ? '#65b92c' : '#f5902c';
-      for (let j = 0; j < 3; j++) {
-        const s = group(patch);
-        s.rotation.y = j * 2.4;
-        const blade = ball(s, leaf, 0.39, 0.56, 0, 0.37, 1.15, 0.22, 6);
-        blade.rotation.z = -0.52;
-      }
-      if (kind > 0.73) {
-        cyl(patch, leaf, 0, 0.96, 0, 0.076, 0.082, 2, 5);
-        ball(
-          patch,
-          vivid ? (kind > 0.88 ? tip : magenta) : kind > 0.87 ? '#fffbd9' : '#ff736a',
-          0,
-          1.98,
-          0,
-          0.61,
-          0.48,
-          0.61,
-          7,
-        );
-      }
     }
   }
 }
@@ -433,10 +450,10 @@ export function wildMesh(id, palette = 0, near = false) {
   bake(scenery);
   landingStar(root);
   if (near) {
-    const herbs = group(root);
-    scatter(herbs, region);
-    bake(herbs);
-    for (const obj of herbs.children) obj.castShadow = false;
+    const stones = group(root);
+    scatter(stones, region);
+    bake(stones);
+    for (const obj of stones.children) obj.castShadow = false;
   }
   // Suspended motes, pollen, snow and sparks. The source of a volcanic
   // plume follows the same normal as its crater.

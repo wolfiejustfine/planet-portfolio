@@ -440,6 +440,7 @@ export function makeWorld(world, orientation = world) {
     lots,
     develop,
     foliage,
+    blocked,
     obstacles,
     boat: bridge.boat,
     trees,

@@ -1,5 +1,6 @@
 import { makeShip, spaceport } from './rocket.js';
 import { cockpit } from './cockpit.js';
+import { growMeadow, meadowTheme } from './meadow.js';
 import { wildMesh } from './wildmesh.js';
 import { landscapeSky } from './globes.js';
 import { flightSpace } from './orbit.js';
@@ -78,18 +79,25 @@ export function init(canvas, labels, events) {
       pickDeck,
       waterSurface,
       season,
+      blocked,
       foliage,
     } = makeWorld(settlement, world);
+  let lawn, grass;
   const cityNav = navigation(obstacles);
   let nav = cityNav,
     wild,
     weather;
   const floor = (n) => (wild ? wild.region.sample(n) : townFloor(n));
   function landscape(id, palette = 0) {
-    if ((wild?.region.id || null) === id && (!wild || wild.region.palette === palette)) return;
+    if (wild && wild.region.id === id && wild.region.palette === palette) return;
+    if (!id && !wild && lawn) {
+      lawn.tint(meadowTheme('home', palette));
+      return;
+    }
     if (wild) {
       wild.root.removeFromParent();
       weather.dispose();
+      grass.dispose();
       wild.dispose();
       wild = null;
       weather = null;
@@ -97,11 +105,18 @@ export function init(canvas, labels, events) {
     settlement.visible = !id;
     if (id) {
       wild = wildMesh(id, palette, true);
+      grass = growMeadow(wild.root, wild.earth.geometry, id, compactGPU);
+      grass.tint(meadowTheme(id, palette));
       weather = landscapeSky(wild.root, id);
       world.add(wild.root);
       nav = navigation(wild.region.obstacles, wild.region);
       setNear(-1);
-    } else nav = cityNav;
+    } else {
+      nav = cityNav;
+      lawn ??= growMeadow(settlement, terrain.geometry, 'home', compactGPU, blocked);
+      lawn.tint(meadowTheme('home', palette));
+      grass = lawn;
+    }
     labels.forEach((label) => {
       label.hidden = !!id;
       label.classList.remove('hot');
@@ -160,7 +175,7 @@ export function init(canvas, labels, events) {
   const ready = (i) => !wild && !!lots[i]?.level;
   function apply(profile, levels, theme, canvas, travellerProfile = profile, empty = null) {
     const settling = wild && !empty && !inspection;
-    landscape(empty, empty === 'home' ? profile.palette : 0);
+    landscape(empty, !empty || empty === 'home' ? profile.palette || 0 : 0);
     if ((!wild || empty === 'home') && develop(levels, profile)) cityNav.refresh();
     // A lake, plot or building may now occupy the previous wilderness position.
     if (settling && !nav.free(front.clone().applyQuaternion(actor.clone().invert()))) {
@@ -373,7 +388,7 @@ export function init(canvas, labels, events) {
     follow = walk;
     focus = -1;
     zoom = 1;
-    pitch = 0.794;
+    pitch = wild ? 0.686 : 0.794;
     if (reset) {
       actor.identity();
       heading = PI;
@@ -473,7 +488,7 @@ export function init(canvas, labels, events) {
       need = true;
       return;
     }
-    zoom = clamp(zoom * v, follow ? 0.7 : 0.78, follow ? 1.49 : 1.86);
+    zoom = clamp(zoom * v, follow ? 0.7 : 0.78, follow ? (wild ? 2.45 : 1.77) : 1.86);
   }
   function spin(dx, dy) {
     if (flight || focus !== -1) return;
@@ -748,7 +763,8 @@ export function init(canvas, labels, events) {
         : Math.max(10.65, 7.99 / (asp - clamp(w * 0.405, 366, 456) / h)),
       dist =
         mix(
-          12.4 + (mobile && h <= 700 && asp < 0.78 && !inspection ? 2.6 * composition : 0),
+          (wild && !mobile ? 10.3 : 12.4) +
+            (mobile && h <= 700 && asp < 0.78 && !inspection ? 2.6 * composition : 0),
           visitDistance,
           peek,
         ) / sZoom;
@@ -963,7 +979,7 @@ export function init(canvas, labels, events) {
     follow = saved?.follow ?? false;
     posing = saved?.posing ?? false;
     zoom = sZoom = posing && saved.aspect !== asp ? portraitZoom() : (saved?.zoom ?? 1);
-    pitch = saved?.pitch ?? 0.794;
+    pitch = saved?.pitch ?? (wild ? 0.686 : 0.794);
     heading = saved?.heading ?? PI;
     stride.phase = saved?.stepTime ?? PI / 2;
     cameraLift = saved?.cameraLift ?? 0;
@@ -1192,6 +1208,12 @@ export function init(canvas, labels, events) {
       scene.fog.near = camera.position.distanceTo(tempCam) + 4.5;
       scene.fog.far = scene.fog.near + 17;
     } else pose(dt, tm);
+    grass.tick(
+      still.matches ? 0 : tm,
+      camera,
+      world.quaternion,
+      player.visible && !sequence ? player.position : null,
+    );
     if (wild) {
       const t = still.matches ? 0 : tm;
       wild.tick(t);
