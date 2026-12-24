@@ -68,9 +68,14 @@
  <div class="glass pair"><button id="plus" data-icon="plus" aria-label="Приблизить"></button><button id="minus" data-icon="minus" aria-label="Отдалить"></button></div></div>
  <div id="stick" aria-label="Джойстик"><div></div></div>
  <button id="enter" class="primary" hidden></button>
+ <button id="launch" class="primary" hidden data-icon="rocket" title="Вызвать ракету на звезде (E)">Путешествовать<span> · E</span></button>
  <div id="tip"></div>
  </div>
 </main>
+<aside id="voyage" hidden aria-label="Полёт на ракете">
+ <strong id="flightCaption" role="status"></strong>
+ <button id="skipRocket" class="glass">Пропустить</button>
+</aside>
 <div id="cover"><div class="loading"></div>Собираем планету…</div>
 <dialog id="atlas" aria-labelledby="mapTitle"></dialog>
 <dialog id="modal" aria-labelledby="modalName"></dialog>

@@ -215,6 +215,11 @@ function walk(v, reset = false) {
 try {
   engine = init($('#view'), labels, {
     mode: updateMode,
+    star(visible) {
+      $('#launch').hidden = !visible;
+      if (visible) hint('');
+    },
+    launch: openAtlas,
     proximity,
     open: openSite,
     audio,
@@ -433,7 +438,17 @@ document.addEventListener(
 );
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') keyboardFocus = true;
-  if (transit || e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
+  if (transit) {
+    if (['Escape', 'Space', 'Enter'].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (e.code === 'Escape' && transit.phase === 'launch') backToPlanet();
+        else transit.skip();
+      }
+    }
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
   if (tour) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -516,7 +531,10 @@ addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   if (code === 'KeyM') chooseSpot();
-  if (code === 'KeyE' && engine.near >= 0) openSite(engine.near);
+  if (code === 'KeyE') {
+    if (engine.atStar) openAtlas();
+    else if (engine.near >= 0) openSite(engine.near);
+  }
   if (code === 'KeyP') walk(!engine.walking, true);
   if (code === 'KeyR' || code === 'Escape') walk(false, true);
   if (code === 'KeyT') gallery();
@@ -658,7 +676,10 @@ function help() {
     ]);
   tips.push([
     'Путешествовать',
-    'Открой «Вселенную» кнопкой с орбитой или клавишей U. Выбери планету и нажми «В гости». Вернуться можно кнопкой «Домой» или клавишей H. Звезда у здания отмечает главную работу автора. В гостях нельзя менять чужой профиль, добавлять ссылки или записывать голос.',
+    (engine
+      ? 'На звезде в центре площади нажми E или «Путешествовать». Из любой точки можно вызвать ракету кнопкой «Вселенная» или клавишей U. '
+      : 'Открой «Вселенную» или нажми U. ') +
+      'Выбери планету и нажми «В гости». Через карту можно прилететь на свою площадь. Кнопка «Домой» или H вернёт тебя на прежнее место. В гостях доступны работы для знакомства.',
   ]);
   if (guest)
     tips[1][1] = 'Нажми на здание, его название или цифру от 1 до 6. Звезда отмечает главную работу автора.';
@@ -875,14 +896,14 @@ function openSite(i, viaURL = false) {
 // replaces that entry, so Back returns to the world where the action began.
 const sessions = new Map([['home', { data: owner, buildings: false }]]);
 let current = 'home',
-  transit = 0;
+  transit = null;
 const prefix = (key = current) => (key === 'home' ? '' : 'visit/' + key);
 const pathFor = (tail = '', key = current) => [prefix(key), tail].filter(Boolean).join('/');
 const atlas = createAtlas({
   owner,
   select: (key) => navigate('universe/' + key, false),
   close: (preview) => (preview ? navigate('universe', false) : backToPlanet()),
-  travel: (key) => navigate('', false, key),
+  travel: (key) => navigate('', false, key, 'land'),
 });
 function setPath(path, push) {
   const hash = path ? '#' + path : '';
@@ -895,10 +916,10 @@ function setPath(path, push) {
     location.hash = hash;
   }
 }
-function navigate(tail, push = true, key = current) {
+function navigate(tail, push = true, key = current, action) {
   if (transit) return;
   setPath(pathFor(tail, key), push);
-  route();
+  route(true, action);
 }
 function backToPlanet() {
   if (history.state?.fromPlanet === current && history.state.base === prefix()) {
@@ -911,10 +932,15 @@ function home() {
   else navigate('', false, 'home');
 }
 function openAtlas() {
-  if (!tour && !modal.open && !transit && !$('#atlas').open) navigate('universe');
+  if (tour || modal.open || transit || $('#atlas').open) return;
+  mapFor(owner);
+  navigate('universe', true, current, 'launch');
 }
 $('#goHome').onclick = home;
 $('#universe').onclick = openAtlas;
+$('#launch').onclick = () => {
+  if (engine?.atStar) openAtlas();
+};
 
 function switchPlanet(key, animate) {
   const previous = sessions.get(current);
@@ -952,16 +978,55 @@ function switchPlanet(key, animate) {
   night(data.night);
   engine?.arrive(session.position, animate);
 }
-function route(allowFlight = true) {
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// At most one scene owns input. History may interrupt a launch, crossing or landing.
+function flightPhase(phase, start, finish) {
+  const close = () => {
+    cleanup();
+    transit = null;
+    $('#stage').inert = false;
+    delete document.body.dataset.flight;
+  };
+  const end = (skip) => {
+    if (transit !== scene) return;
+    close();
+    finish(skip);
+  };
+  const scene = { phase, abort: close, skip: () => end(true) };
+  transit = scene;
+  document.body.dataset.flight = phase;
+  $('#stage').inert = true;
+  const cleanup = start(() => end(false), scene.skip);
+}
+function playRocket(out, finish) {
+  flightPhase(
+    out ? 'launch' : 'landing',
+    (done, skip) => {
+      const panel = $('#voyage');
+      const caption = $('#flightCaption');
+      caption.textContent = out ? 'Вызываем ракету' : 'Заходим на посадку';
+      panel.hidden = false;
+      $('#skipRocket').onclick = skip;
+      $('#skipRocket').focus({ preventScroll: true });
+      const restore = engine.rocketScene(out, (line) => (caption.textContent = line), done);
+      return () => {
+        panel.hidden = true;
+        restore();
+      };
+    },
+    finish,
+  );
+}
+reduced.addEventListener('change', () => {
+  if (reduced.matches) transit?.skip();
+});
+function route(allowFlight = true, action) {
   if (tour) {
     setPath('', false);
     return;
   }
   toggleMixer(false);
-  if (transit) {
-    clearTimeout(transit);
-    transit = 0;
-  }
+  transit?.abort();
   const parts = location.hash.slice(1).split('/');
   let key = 'home';
   if (parts[0] === 'visit' && Object.prototype.hasOwnProperty.call(destinations, parts[1])) {
@@ -975,24 +1040,38 @@ function route(allowFlight = true) {
   if (modal.open) clearDialog();
   release();
   hint('');
-  function reveal(animate = false) {
-    transit = 0;
-    if (key !== current) switchPlanet(key, animate);
+  const animate = allowFlight && !reduced.matches;
+  function reveal(skip = false) {
+    if (key !== current) switchPlanet(key, animate && !skip && action !== 'land' && index < 0 && !onMap);
     engine?.cover(onMap);
     audio.outside(!onMap);
     if (onMap) {
-      atlas.show(current, selected);
+      const ship = action === 'launch' && engine ? engine.rocketPortrait() : null;
+      atlas.show(current, selected, ship);
     } else {
       atlas.hide();
       if (index !== -1) openSite(index, true);
       else if (parts[0] === 'works') gallery();
+      else if (action === 'land' && engine) {
+        engine.arrive({ follow: true, cameraLift: 0.172 }, false);
+        if (animate && !skip && !reduced.matches) playRocket(false, () => {});
+      }
     }
   }
-  if (key !== current && allowFlight && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (action === 'launch' && onMap && engine && animate) {
+    playRocket(true, reveal);
+  } else if (key !== current && animate) {
     engine?.cover(true);
     audio.outside(false);
-    atlas.fly(key);
-    transit = setTimeout(() => reveal(index < 0 && !onMap), 780);
+    flightPhase(
+      'cruise',
+      (done, skip) => {
+        atlas.fly(key, skip);
+        const timer = setTimeout(done, 1180);
+        return () => clearTimeout(timer);
+      },
+      reveal,
+    );
   } else reveal();
 }
 addEventListener('hashchange', () => route());

@@ -472,8 +472,8 @@ body[data-planet]:not([data-planet='home']) #profile b {
   gap: 26px;
 }
 .jet {
-  width: 85px;
-  animation: liftOff 0.79s ease-in-out forwards;
+  width: min(25vw, 22dvh);
+  animation: liftOff 1.18s ease-in-out forwards;
 }
 .transit strong {
   font-size: clamp(21px, 4vw, 38px);
@@ -481,7 +481,7 @@ body[data-planet]:not([data-planet='home']) #profile b {
   text-shadow: 0 3px 4px #141754;
 }
 #atlas:has(.transit:not([hidden])) .spaceStars {
-  animation: warp 0.78s ease-in forwards;
+  animation: warp 1.18s ease-in forwards;
 }
 @keyframes liftOff {
   0% {
@@ -862,4 +862,122 @@ body[data-planet='amber'] .marker:nth-child(2):not(.done):after {
 }
 .spaceStars {
   mask-image: radial-gradient(ellipse 29% 21% at 50% 7%, transparent 42%, black);
+}
+
+/* The boarding prompt is independent of a door: neither can open the other. */
+#launch {
+  position: absolute;
+  left: 50%;
+  bottom: calc(116px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  gap: 7px;
+  min-height: 46px;
+  background: linear-gradient(155deg, #7247ef, #3f43c9);
+}
+#launch .ico {
+  width: 23px;
+  color: #ffe189;
+}
+#launch span {
+  font-size: 15px;
+  color: #ffeda6;
+}
+body:not(.walking) #launch,
+body[data-flight] #labels,
+body[data-flight] #hud,
+body[data-flight] #toast {
+  display: none;
+}
+#voyage {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 56%, #25146321);
+}
+#flightCaption,
+#skipRocket,
+#skipCruise {
+  position: absolute;
+  font-weight: 1000;
+  border-radius: 40px;
+  z-index: 4;
+}
+#flightCaption {
+  font-size: clamp(16px, 2.4dvh, 24px);
+  bottom: max(5dvh, calc(12px + env(safe-area-inset-bottom)));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 10px 21px;
+  color: #fff;
+  background: #19295cd9;
+  box-shadow: 0 4px 16px #28145321;
+}
+#skipRocket,
+#skipCruise {
+  pointer-events: auto;
+  right: max(13px, var(--gutter), env(safe-area-inset-right));
+  top: max(12px, var(--edge), env(safe-area-inset-top));
+  padding: 0 17px;
+  min-height: 44px;
+  color: #41369d;
+  font-size: 15px;
+}
+body.walking[data-flight] #specks {
+  opacity: 1;
+}
+body[data-flight] #specks::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 38% 115%, #31afe8, #5947bf 46%, #14194e 95%);
+  opacity: var(--orbit, 0);
+}
+body[data-flight]:not(.dark) #specks i {
+  opacity: calc(var(--op) * max(0.065, var(--orbit, 0)));
+}
+@media (min-aspect-ratio: 11/10) {
+  #flightCaption {
+    left: max(12px, var(--gutter), env(safe-area-inset-left));
+    transform: none;
+  }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  #launch span {
+    display: none;
+  }
+  #launch {
+    font-size: 14px;
+    padding: 0 16px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #launch {
+    bottom: calc(207px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) and (max-height: 700px) {
+  #launch {
+    bottom: calc(166px + env(safe-area-inset-bottom));
+    font-size: 13px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #launch {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    min-height: 41px;
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  #flightCaption {
+    padding: 6px 15px;
+    font-size: 14px;
+    bottom: 10px;
+  }
+  #skipRocket,
+  #skipCruise {
+    font-size: 13px;
+    padding: 0 12px;
+    top: 10px;
+  }
 }

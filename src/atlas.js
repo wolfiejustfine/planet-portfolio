@@ -65,7 +65,7 @@ export function createAtlas({ owner, select, close, travel }) {
   </div>
  </div>
  <div class="previewLayer" hidden><section role="group" aria-labelledby="previewName"><img alt="" class="portrait">${x}<small id="previewName"></small><h3></h3><p></p><div class="showcase"></div><button class="primary" id="depart"></button></section></div>
- <div class="transit" hidden><div class="jet">${rocket.replaceAll('hull', 'hull2').replaceAll('red', 'paint2').replaceAll('jet', 'jet2')}</div><strong role="status"></strong></div>`;
+ <div class="transit" hidden><button class="glass" id="skipCruise">Пропустить</button><div class="jet">${rocket.replaceAll('hull', 'hull2').replaceAll('red', 'paint2').replaceAll('jet', 'jet2')}</div><strong role="status"></strong></div>`;
     get('header button').onclick = () => close(false);
     get('.previewLayer button').onclick = () => close(true);
     get('.previewLayer').onclick = (e) => {
@@ -76,11 +76,21 @@ export function createAtlas({ owner, select, close, travel }) {
   let flying = false, draw = 0;
   dialog.oncancel = (e) => {
     e.preventDefault();
-    if (!flying) close(!get('.previewLayer').hidden);
+    if (flying) get('#skipCruise').click();
+    else close(!get('.previewLayer').hidden);
   };
-  function show(current, selected) {
+  function show(current, selected, ship) {
     if (!dialog.childElementCount) build();
     flying = false;
+    if (ship) {
+      for (const q of ['.shuttle', '.jet']) {
+        const image = new Image();
+        image.className = 'rocket';
+        image.alt = '';
+        image.src = ship;
+        get(q).replaceChildren(image);
+      }
+    }
     get('.transit').hidden = true;
     const layer = get('.previewLayer'),
       area = get('.atlasMap');
@@ -119,7 +129,7 @@ export function createAtlas({ owner, select, close, travel }) {
       place.title + ' · ' + (selected === 'home' ? 'Своя планета' : 'Демо-планета');
     get('.previewLayer h3').textContent = place.name;
     get('.previewLayer p').textContent =
-      place.bio || 'Твои задания и любимые места. Вернись к последней точке прогулки.';
+      place.bio || 'Твои задания и любимые места. Ракета приземлится на звезде в центре площади.';
     get('.showcase').innerHTML = feature(place);
     const cta = get('#depart');
     const same = selected === current;
@@ -134,15 +144,17 @@ export function createAtlas({ owner, select, close, travel }) {
     if (dialog.open) dialog.close();
     delete dialog.dataset.selected;
   }
-  function fly(destination) {
+  function fly(destination, skip) {
     if (!dialog.childElementCount) build();
     flying = true;
     get('.previewLayer').hidden = true;
     get('.atlasMap').hidden = true;
     get('.transit').hidden = false;
+    get('#skipCruise').onclick = skip;
     get('.transit strong').textContent =
       destination === 'home' ? 'Летим домой' : 'Курс на «' + map[destination].title + '»';
     if (!dialog.open) dialog.showModal();
+    get('#skipCruise').focus({ preventScroll: true });
   }
   return { show, hide, fly };
 }

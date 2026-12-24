@@ -13,6 +13,7 @@
     "test:mobile": "node tests/mobile-perf.cjs",
     "test:quality": "node tests/mobile-quality.cjs",
     "test:touch": "node tests/mobile-input.cjs",
+    "test:rocket": "node tests/rocket.cjs",
     "test:visits": "node tests/visits.cjs",
     "test:browser": "node tests/venues.cjs",
     "test:gameplay": "node tests/gameplay.cjs",

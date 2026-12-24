@@ -1,4 +1,5 @@
 const paths = {
+  rocket: '<path d="M7 11Q10 3 21 3q0 11-8 14l-6-6Zm1-1-5 1-1 4 7-1m5 2-1 6 4-1 2-8M6 17l-3 3m6-2-2 3"/><circle cx="15.5" cy="8.5" r="2"/>',
   music: '<path d="M9 17V6l12-3v11M9 10l12-3"/><g fill="currentColor"><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></g>',
   effects: '<path d="M3 10v4m4-9v14m5-17v20m5-15v10m4-8v6" stroke-width="2.8"/>',
   volume: '<path d="M3 9h4l5-4v14l-5-4H3zM15 8.5a5 5 0 0 1 0 7M18 5a10 10 0 0 1 0 14"/>',

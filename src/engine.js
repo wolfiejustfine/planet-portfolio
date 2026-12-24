@@ -1,3 +1,4 @@
+import { spaceport } from './rocket.js';
 import { sparks } from './plots.js';
 import { at, height as elevation, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
@@ -198,6 +199,14 @@ export function init(canvas, labels, events) {
     }),
   );
   player.add(footShadow);
+  const dock = spaceport(world, player, hero, footShadow, events.audio);
+  let sequence = null,
+    atStar = false;
+  function showLaunch(value) {
+    if (atStar === value) return;
+    atStar = value;
+    events.star(value);
+  }
   footShadow.rotation.x = -PI / 2;
   const bob = boat.quaternion.clone();
   const spot = new T.PointLight(0xffc465, 0, 6);
@@ -419,6 +428,7 @@ export function init(canvas, labels, events) {
   }
   function screen(x, y) {
     ray.setFromCamera(ndc.set((2 * x) / w - 1, 1 - (2 * y) / h), camera);
+    if (atStar && ray.intersectObject(dock.beacon, true).length) return 'launch';
     const terrainHit = ray.intersectObjects([terrain, waterSurface, pickDeck], false)[0];
     const hit = terrainHit?.point;
     const meshes = ray.intersectObjects(sites, true);
@@ -445,7 +455,8 @@ export function init(canvas, labels, events) {
   canvas.addEventListener('click', () => {
     const site = picked;
     picked = -1;
-    if (site >= 0 && !paused && focus < 0) events.open(site);
+    if (site === 'launch' && atStar && !paused) events.launch();
+    else if (site >= 0 && !paused && focus < 0) events.open(site);
   });
   for (const surface of [canvas, ...labels]) {
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -492,7 +503,7 @@ export function init(canvas, labels, events) {
     if (!cursor || paused || focus !== -1) return;
     cursor = null;
     const hit = screen(e.clientX, e.clientY);
-    if (typeof hit === 'number') {
+    if (typeof hit === 'number' || hit === 'launch') {
       picked = hit;
       return;
     }
@@ -638,6 +649,18 @@ export function init(canvas, labels, events) {
       jump.tuck,
       jump.compression,
     );
+    showLaunch(
+      !!(
+        follow &&
+        !inspection &&
+        !flight &&
+        !paused &&
+        focus < 0 &&
+        !jump.active &&
+        n.distanceTo(front) * R < (atStar ? 1.64 : 1.42)
+      ),
+    );
+    dock.idle(atStar, tm, camera);
     audio.environment(n, modeMix, night);
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
@@ -1041,6 +1064,7 @@ export function init(canvas, labels, events) {
     if (reveal) construction(tm);
     const idle =
       !need &&
+      !sequence &&
       !flight &&
       arrival === null &&
       !contacts.size &&
@@ -1059,11 +1083,17 @@ export function init(canvas, labels, events) {
       return;
     last = tm;
     const zoomChanging = Math.abs(zoom - sZoom) >= 0.002;
-    pose(dt, tm);
+    let reached = false;
+    if (sequence) {
+      reached = dock.tick(tm - sequence.start, camera, tempCam, w, h);
+      scene.fog.near = camera.position.distanceTo(tempCam) + 4.5;
+      scene.fog.far = scene.fog.near + 17;
+    } else pose(dt, tm);
     effects.tick(tm, modeMix > 0.2, still.matches);
     season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
     if (
       need ||
+      sequence ||
       // Refresh once after zoom settles, using the final visible geometry.
       (zoomChanging && Math.abs(zoom - sZoom) < 0.002) ||
       lastShadow.angleTo(world.quaternion) > 0.001 ||
@@ -1084,12 +1114,13 @@ export function init(canvas, labels, events) {
     need = false;
     if (previewCanvas) portrait(previewCanvas);
     r.clear();
-    sky(r, w, h, still.matches ? 0 : tm, night, camera, world.quaternion, modeMix);
+    sky(r, w, h, still.matches ? 0 : tm, night, camera, world.quaternion, sequence ? 1 : modeMix, dock.orbit);
     r.clearDepth();
     r.render(scene, camera);
     if (aim && !contacts.size) {
       let hit = screen(...aim);
-      canvas.style.cursor = typeof hit === 'number' ? 'pointer' : follow ? 'crosshair' : 'grab';
+      canvas.style.cursor =
+        typeof hit === 'number' || hit === 'launch' ? 'pointer' : follow ? 'crosshair' : 'grab';
       labels.forEach((l, i) => l.classList.toggle('hot', hit === i));
       aim = null;
     }
@@ -1099,11 +1130,35 @@ export function init(canvas, labels, events) {
       lastCamera.copy(camera.matrixWorldInverse);
       lastProjection.copy(camera.projectionMatrix);
     }
+    if (sequence && (reached || still.matches)) sequence.done();
+  }
+  function rocketScene(out, label, done) {
+    const saved = bookmark();
+    if (!out) {
+      arrive({ follow: true, cameraLift: floor(front) }, false);
+      pose(0, stamp());
+    }
+    resetInput();
+    showLaunch(false);
+    paused = true;
+    outline.visible = threshold.visible = false;
+    dock.start(out, camera, label);
+    sequence = { start: stamp(), done };
+    return () => {
+      sequence = null;
+      dock.stop();
+      arrive(saved, false);
+    };
   }
   apply(events.profile, events.levels, events.theme);
   frame();
   return {
     apply,
+    rocketScene,
+    rocketPortrait: () => (contextLost ? null : dock.portrait(r, fitting)),
+    get atStar() {
+      return atStar;
+    },
     celebrate,
     inspect,
     avoidBuild,

@@ -95,7 +95,7 @@ export function makeSky(onLoad) {
       (rnd() * 0.45 + 0.45);
     field.append(el);
   }
-  function frame(r, w, h, t, dark, view, rotation, walk) {
+  function frame(r, w, h, t, dark, view, rotation, walk, orbit = 0) {
     const k = w / h;
     camera.left = -k;
     camera.right = k;
@@ -106,7 +106,7 @@ export function makeSky(onLoad) {
     env.color.set(dark ? '#6c70c9' : '#fffaff');
     sun.color.set(dark ? '#8597ff' : '#fff8e4');
     clouds(view, rotation, t, walk, dark);
-    disk.material.opacity = walk;
+    disk.material.opacity = walk * (1 - orbit);
     disk.material.color.set(dark ? '#c3d6ff' : '#fff4d8');
     disk.visible = walk > 0.005;
     disk.position.set(-k * 0.535, 0.64, -15);
