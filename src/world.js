@@ -412,6 +412,15 @@ export function makeWorld(world) {
           g = orig[j + 1],
           b = orig[j + 2];
         if (g <= r * 1.12 || g <= b * 1.05) continue;
+        if (theme === 'ocean' || theme === 'fantasy' || theme === 'neon' || theme === 'magma') {
+          const coral = theme === 'magma',
+            mint = theme === 'ocean',
+            glow = theme === 'neon';
+          dst[j] = mint ? r * 0.25 : glow ? g * 0.55 : g * 1.35;
+          dst[j + 1] = mint ? g * 0.87 : glow ? g * 0.2 : coral ? g * 0.17 : g * 0.45;
+          dst[j + 2] = mint ? g * 0.54 : coral ? g * 0.15 : g * 1.32;
+          continue;
+        }
         if (theme === 'lilac') {
           dst[j] = g * 0.68 + r * 0.21;
           dst[j + 1] = g * 0.39 + b * 0.31;

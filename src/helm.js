@@ -1,228 +1,323 @@
 import { icon } from './icons.js';
 import { levelsFor } from './evolution.js';
+import { createFlight, system, lookAround, steerTo } from './spaceflight.js';
 
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-function destination(id, owner, palettes, destinations) {
-  const local = id === 'home';
-  const world = local ? owner : destinations[id];
-  const [, land, sea] = palettes[world.palette];
-  const cold = id === 'aurora';
-  return {
-    id,
-    land: cold ? '#599bd6' : land,
-    sea: cold ? '#36e8f4' : sea,
-    title: local ? owner.planet || 'Моя планета' : world.title,
-    name: local ? 'Домой' : world.name,
-    tint: local ? '#a5ffac' : cold ? '#79eeff' : '#ffce65',
-    trees: local
-      ? ['#328953', '#8ac945', '#56b972']
-      : cold
-        ? ['#b8e4ff', '#9281de', '#76fbff']
-        : ['#ffc14b', '#f68026', '#ea5041'],
-    levels: levelsFor(world, null, !local),
-    roof: world.roof,
-    progress: 0,
-  };
-}
-
-// A steering command changes the bearing, not the active portfolio. Only
-// reaching a world or explicitly skipping the approach changes the session.
+const controls = [
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'KeyA',
+  'KeyD',
+  'KeyW',
+  'KeyS',
+  'KeyR',
+  'KeyF',
+  'KeyQ',
+  'KeyE',
+  'ShiftLeft',
+  'ShiftRight',
+  'Space',
+];
 export function helm({ owner, palettes, destinations }) {
   const panel = document.createElement('section');
   panel.id = 'helm';
-  panel.setAttribute('aria-label', 'Управление ракетой');
   panel.hidden = true;
+  panel.setAttribute('aria-label', 'Полёт');
   panel.innerHTML = `
-    <div id="windshield">
-      <div class="sight" aria-hidden="true"></div>
-      <button class="course" aria-keyshortcuts="ArrowLeft A"><span></span></button>
-      <button class="course" aria-keyshortcuts="ArrowRight D"><span></span></button>
-    </div>
-    <button id="leaveCourse">${icon('back')}<span></span></button>
-    <button id="skipCourse" hidden>Пропустить</button>
+    <div id="windshield"><div class="sight" aria-hidden="true"></div></div>
+    <div class="flightTip"></div>
+    <button id="leaveCourse">${icon('back')}<span>Вернуться</span></button>
+    <button id="outsideView" aria-label="Вид снаружи" aria-pressed="false" title="Сменить камеру · V">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+    <button id="navToggle" aria-controls="navigator" aria-expanded="false">${icon('orbit')} Планеты</button>
+    <div id="navigator" hidden></div>
+    <div id="approach" hidden><button id="circleWorld">${icon('orbit')} Облететь</button><button id="landHere">${icon('rocket')} Сесть</button></div>
+    <div class="power" aria-label="Тяга"><button data-power="forward" aria-label="Вперёд">⌃</button><button data-power="reverse" aria-label="Тормоз и задний ход">⌄</button></div>
     <div class="flightReader" role="status"></div>`;
   document.body.append(panel);
-  const surface = panel.querySelector('#windshield'),
-    back = panel.querySelector('#leaveCourse'),
-    skip = panel.querySelector('#skipCourse'),
-    buttons = Array.from(panel.querySelectorAll('.course')),
-    reader = panel.querySelector('.flightReader');
+  const el = (q) => panel.querySelector(q);
+  const back = el('#leaveCourse'),
+    nav = el('#navigator'),
+    toggle = el('#navToggle'),
+    surface = el('#windshield'),
+    approach = el('#approach'),
+    circle = el('#circleWorld'),
+    reader = el('.flightReader'),
+    tip = el('.flightTip');
   let session,
     drag = null,
-    ignoreClick = false;
-  function steer(which, update = true) {
-    const s = session;
-    if (!s) return;
-    const target = s.choices[which];
-    if (target && s.selected === target.id) {
-      s.boost = true;
-      return;
+    handled = false,
+    previous = '',
+    hasFlown = false;
+  function showNav(value) {
+    nav.hidden = !value;
+    toggle.setAttribute('aria-expanded', String(value));
+    if (value) tip.hidden = true;
+  }
+  toggle.onclick = () => showNav(nav.hidden);
+  const cam = el('#outsideView');
+  function camera(outside) {
+    session.external = outside;
+    panel.classList.toggle('outside', outside);
+    cam.setAttribute('aria-pressed', String(outside));
+    cam.setAttribute('aria-label', outside ? 'В кабину' : 'Вид снаружи');
+    showNav(false);
+    tip.hidden = true;
+  }
+  cam.onclick = () => camera(!session.external);
+  function choose(w, orbit = false) {
+    if (!session) return;
+    showNav(false);
+    tip.hidden = true;
+    steerTo(session, w, orbit);
+    update(session);
+  }
+  function update(s) {
+    const id = s.target?.id || '';
+    const mode = s.orbit ? 'orbit' : id ? 'course' : 'manual';
+    if (previous !== id + mode) {
+      previous = id + mode;
+      panel.dataset.mode = mode;
+      panel.dataset.target = id;
+      back.lastElementChild.textContent = id ? 'Сбросить курс' : 'Вернуться';
+      reader.textContent = id ? (s.orbit ? 'Облёт · ' : 'Курс · ') + s.target.title : 'Свободный полёт';
+      s.change(id);
+      for (const w of s.worlds) {
+        w.button.setAttribute('aria-pressed', String(w === s.target));
+        w.row.setAttribute('aria-pressed', String(w === s.target));
+      }
     }
-    s.selected = target?.id || '';
-    s.aim = target ? (which ? 1 : -1) : 0;
-    s.boost = false;
-    panel.dataset.target = s.selected;
-    back.querySelector('span').textContent = target ? 'Сбросить курс' : 'Вернуться';
-    skip.hidden = !target;
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === which)));
-    reader.textContent = target
-      ? 'Курс на планету «' + target.title + '». Повторное нажатие ускоряет полёт.'
-      : 'Нажми на планету или поверни ракету стрелками влево и вправо.';
-    if (update) s.change(s.selected);
+    const ready = s.ready && (!s.target || s.target === s.ready);
+    approach.hidden = !ready;
+    circle.hidden = s.orbit;
+    if (ready && approach.dataset.worldId !== s.ready.id) {
+      approach.dataset.worldId = s.ready.id;
+      el('#landHere').setAttribute('aria-label', 'Сесть на планету «' + s.ready.title + '»');
+    }
+    if (s.time > 6 || s.keys.size || ready) tip.hidden = true;
+    if (!nav.hidden)
+      for (const w of s.worlds) {
+        const text = w.km + ' км';
+        if (w.row.lastElementChild.textContent !== text) w.row.lastElementChild.textContent = text;
+      }
   }
   function cancel() {
     if (!session) return;
-    if (session.selected) steer(-1);
+    if (!nav.hidden) showNav(false);
+    else if (session.target) choose(null);
     else session.exit();
   }
   back.onclick = cancel;
-  skip.onclick = () => session?.skip();
-  buttons.forEach((btn, i) => {
-    btn.onclick = (e) => {
-      if (!ignoreClick || !e.detail) steer(i);
+  circle.onclick = () => {
+    if (session?.ready) choose(session.ready, true);
+  };
+  const touchDown = () => {
+    if (!session?.ready || session.land || (session.target && session.target !== session.ready)) return;
+    reset();
+    session.target = session.ready;
+    camera(false);
+    session.land = true;
+    showNav(false);
+  };
+  el('#landHere').onclick = touchDown;
+  function reset() {
+    session?.keys.clear();
+    tap = null;
+    drag = null;
+    for (const button of panel.querySelectorAll('[data-power]')) button.classList.remove('held');
+  }
+  addEventListener('blur', reset);
+  document.addEventListener('visibilitychange', reset);
+  addEventListener('keyup', (e) => session?.keys.delete(e.code));
+  panel.querySelectorAll('[data-power]').forEach((button) => {
+    button.onpointerdown = (e) => {
+      if (!session) return;
+      button.setPointerCapture(e.pointerId);
+      button.classList.add('held');
+      session.keys.add(button.dataset.power);
+      showNav(false);
+    };
+    button.onlostpointercapture =
+      button.onpointerup =
+      button.onpointercancel =
+        () => {
+          session?.keys.delete(button.dataset.power);
+          button.classList.remove('held');
+        };
+    button.onclick = (e) => {
+      if (e.detail || !session) return;
+      choose(null);
+      session.speed = button.dataset.power === 'forward' ? 16 : -10;
     };
   });
   surface.onpointerdown = (e) => {
-    if (!session || !e.isPrimary || e.button !== 0) return;
-    ignoreClick = false;
-    drag = { id: e.pointerId, x: e.clientX, initial: session.turn };
-  };
-  surface.onpointerleave = () => {
-    if (session && !session.selected && !drag) session.aim = 0;
+    if (!session || session.land || drag || e.button !== 0) return;
+    handled = !nav.hidden;
+    showNav(false);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   surface.onpointermove = (e) => {
-    if (!session) return;
-    if (!drag && !session.selected && e.pointerType === 'mouse') {
-      session.aim = clamp((e.clientX / innerWidth - 0.5) * 0.51, -0.22, 0.22);
-      return;
-    }
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x;
-    if (!ignoreClick && Math.abs(dx) < 9) return;
-    if (!ignoreClick) {
-      surface.setPointerCapture(e.pointerId);
-      ignoreClick = true;
-      steer(-1);
-    }
-    const backwards = dx * drag.initial < 0;
-    session.aim = clamp(drag.initial + ((backwards ? 2 : 1) * dx) / Math.min(200, innerWidth * 0.23), -1, 1);
+    if (!session || !drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y;
+    if (!handled && Math.hypot(dx, dy) < 5) return;
+    if (!surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId);
+    handled = true;
+    tip.hidden = true;
+    lookAround(session, (dx * 3.1) / Math.min(innerWidth, 850), (-dy * 2.15) / Math.min(innerHeight, 790));
+    drag.x = e.clientX;
+    drag.y = e.clientY;
   };
-  surface.onpointerup = (e) => {
-    if (!session || !drag || drag.id !== e.pointerId) return;
-    if (ignoreClick) steer(Math.abs(session.aim) < 0.37 ? -1 : Number(session.aim > 0));
-    drag = null;
+  // A swipe can suppress the following browser click on touch screens.
+  // Activate a stationary tap on release; suppress its compatibility click.
+  let tap;
+  panel.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    const button = e.target.closest('button:not([data-power])');
+    if (button) tap = { id: e.pointerId, x: e.clientX, y: e.clientY, button };
+  });
+  panel.addEventListener('pointercancel', (e) => {
+    if (tap?.id === e.pointerId) tap = null;
+  });
+  panel.addEventListener('pointerup', (e) => {
+    if (!tap || tap.id !== e.pointerId) return;
+    const { button, x, y } = tap;
+    tap = null;
+    if (Math.hypot(x - e.clientX, y - e.clientY) > 7 || (surface.contains(button) && handled)) return;
+    button.click();
+  });
+  panel.addEventListener(
+    'click',
+    (e) => {
+      if (e.pointerType === 'touch' && e.detail) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
+  const endDrag = (e) => {
+    if (e.pointerId === drag?.id) drag = null;
   };
-  surface.onpointercancel = surface.onlostpointercapture = () => {
-    if (drag && ignoreClick && session) steer(-1);
-    drag = null;
+  surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = endDrag;
+  surface.onpointerleave = (e) => {
+    if (!surface.hasPointerCapture(e.pointerId)) endDrag(e);
   };
   function key(e) {
-    if (!session || e.ctrlKey || e.altKey || e.metaKey) return;
-    const code = e.code;
-    if (
-      !['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Escape', 'Space', 'Enter', 'ArrowDown', 'KeyS'].includes(
-        code,
-      )
-    )
-      return;
-    if (code === 'Enter' && panel.contains(e.target) && e.target.matches('button')) return;
+    if (!session || session.land || e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.code,
+      num = /^Digit[1-7]$/.test(k);
+    if (k === 'Enter' && panel.contains(e.target) && e.target.matches('button')) return;
+    if (!num && ![...controls, 'KeyH', 'KeyM', 'KeyV', 'KeyO', 'Enter', 'Escape', 'KeyX'].includes(k)) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (code === 'Escape') cancel();
-    else if (code === 'KeyS' || code === 'ArrowDown') steer(-1);
-    else if (code === 'Space' || code === 'Enter') {
-      if (session.selected) session.boost = true;
-      else if (buttons.includes(e.target)) steer(buttons.indexOf(e.target));
-    } else steer(Number(code === 'KeyD' || code === 'ArrowRight'));
+    if (controls.includes(k)) {
+      showNav(false);
+      session.keys.add(k);
+      return;
+    }
+    if (num) choose(session.worlds[Number(k.slice(-1)) - 1]);
+    if (k === 'KeyV') cam.click();
+    if (k === 'KeyH') choose(session.worlds[0]);
+    if (k === 'KeyM') showNav(nav.hidden);
+    if (k === 'KeyO' && !session.orbit) circle.click();
+    if (k === 'Escape') cancel();
+    if (k === 'KeyX') {
+      choose(null);
+      session.speed = 0;
+    }
+    if (k === 'Enter') {
+      if (session.ready) touchDown();
+      else if (session.focus) choose(session.focus);
+    }
   }
   function start(current, selected, events) {
-    const choices = ['amber', 'home', 'aurora']
-      .filter((k) => k !== current)
-      .map((id) => destination(id, owner, palettes, destinations));
-    const s = (session = {
-      ...events,
-      choices,
-      turn: 0,
-      aim: 0,
-      bank: 0,
-      speed: 0.38,
-      time: 0,
-      flow: performance.now() / 1000,
-      selected: '',
-      boost: false,
-    });
-    ignoreClick = false;
-    panel.hidden = false;
-    choices.forEach((target, i) => {
-      const btn = buttons[i];
-      btn.dataset.world = target.id;
-      btn.setAttribute('aria-label', target.title + ' · ' + target.name);
-      btn.firstElementChild.textContent = target.title;
-      btn.style.setProperty('--tone', target.tint);
-      btn.style.opacity = 0;
-      target.project = (x, y, d, opacity) => {
-        const padding = Math.min(innerWidth * 0.16, 93);
-        const safe = clamp(x, padding, innerWidth - padding);
-        const size = Math.max(54, d * 1.16);
-        btn.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-50%)';
-        btn.style.setProperty('--size', size + 'px');
-        btn.style.setProperty(
-          '--nameY',
-          clamp(y + size / 2 + 10, innerHeight * 0.21, innerHeight * 0.69) - y + 'px',
-        );
-        btn.style.setProperty('--inset', safe - x + 'px');
-        btn.style.opacity = opacity;
-        btn.classList.toggle('port', x < padding);
-        btn.classList.toggle('starboardSide', x > innerWidth - padding);
+    const profiles = {};
+    for (const id of Object.keys(system)) {
+      const local = id === 'home',
+        d = local ? owner : destinations[id];
+      const [land, sea] = local
+        ? palettes[d.palette].slice(1)
+        : id === 'amber'
+          ? ['#ffaf3d', '#db6741']
+          : id === 'aurora'
+            ? ['#93bcff', '#21e4ed']
+            : [d.land, d.sea];
+      profiles[id] = {
+        title: local ? owner.planet || 'Моя планета' : d.title,
+        name: local ? 'Домой' : d.name,
+        land,
+        sea,
+        levels: levelsFor(d, null, !local),
+        roof: d.roof,
       };
-    });
-    steer(
-      choices.findIndex((t) => t.id === selected),
-      false,
-    );
+    }
+    const s = (session = Object.assign(createFlight(current, profiles), events, { hud: update }));
+    panel.hidden = false;
+    previous = '';
+    handled = false;
+    camera(false);
+    tip.textContent = matchMedia('(pointer:coarse)').matches
+      ? 'Веди пальцем, чтобы повернуть. Нажми на планету, чтобы подлететь.'
+      : 'Тяни мышью или рули стрелками · W и S — тяга · Пробел — ускорение';
+    tip.hidden = hasFlown || !!selected;
+    hasFlown = true;
+    for (const w of s.worlds) {
+      const b = (w.button = document.createElement('button')),
+        row = (w.row = document.createElement('button'));
+      b.className = 'course';
+      b.dataset.world = w.id;
+      b.setAttribute('aria-label', 'Курс на ' + w.title);
+      b.setAttribute('tabindex', '-1');
+      b.hidden = true;
+      const name = document.createElement('span');
+      name.textContent = w.title;
+      b.append(name);
+      surface.append(b);
+      row.innerHTML = '<i></i><b></b><small></small>';
+      row.dataset.course = w.id;
+      row.children[1].textContent = w.title;
+      nav.append(row);
+      for (const btn of [b, row]) {
+        btn.style.setProperty('--tone', w.tint);
+        btn.onclick = (e) => {
+          if (btn === b && handled && e.detail) return;
+          choose(w);
+          if (btn === row) toggle.blur();
+          btn.blur();
+        };
+      }
+      w.project = (x, y, d, visible) => {
+        b.hidden = !visible;
+        if (!visible) return;
+        b.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-50%)';
+        b.style.setProperty('--size', Math.max(46, d * 1.08) + 'px');
+        b.style.setProperty(
+          '--nameY',
+          Math.min(d * 0.62 + 8, innerHeight * (s.external ? 0.85 : 0.663) - y) + 'px',
+        );
+        name.hidden =
+          (!s.external && (s.ready === w || s.target === w)) ||
+          ((d < innerWidth * 0.038 || x < 55 || x > innerWidth - 55) && !b.matches(':hover'));
+        b.style.zIndex = Math.round(1000 - w.distance);
+      };
+    }
+    if (selected)
+      steerTo(
+        s,
+        s.worlds.find((w) => w.id === selected),
+      );
+    update(s);
     return s;
   }
   function stop() {
+    reset();
     session = null;
-    drag = null;
     panel.hidden = true;
-    for (const b of buttons) delete b.dataset.world;
+    delete approach.dataset.worldId;
+    nav.replaceChildren();
+    surface.querySelectorAll('.course').forEach((b) => b.remove());
   }
   return { start, stop, key };
-}
-
-export function steerFlight(s, dt) {
-  // Damped rudder and throttle: a sharp reversal banks the cockpit, then
-  // the sticks settle as the planet enters the centre of the windscreen.
-  const approach = (x, to, k) => x + (to - x) * (1 - Math.exp(-dt * k));
-  s.time += dt;
-  const old = s.turn;
-  s.turn = approach(old, s.aim, 4.35);
-  const velocity = dt ? (s.turn - old) / dt : 0;
-  s.bank = approach(s.bank, clamp(-velocity * 0.74, -1, 1), 8.2);
-  const aligned = Math.max(0, 1 - Math.abs(s.aim - s.turn));
-  s.speed = approach(s.speed, s.selected ? 0.4 + 0.6 * aligned : 0.39 + 0.06 * Math.sin(s.time * 1.15), 2.6);
-  s.flow += dt * (0.26 + s.speed * 0.74);
-  let destination;
-  for (const slot of s.choices) {
-    if (slot.id !== s.selected) {
-      slot.progress = approach(slot.progress, 0, 1.82);
-      continue;
-    }
-    destination = slot;
-    slot.progress = Math.min(1, slot.progress + dt * aligned ** 3 * s.speed * (s.boost ? 0.98 : 0.32));
-  }
-  const progress = destination?.progress || 0;
-  const pilot = {
-    text: destination?.title || 'Выбери планету',
-    legend: destination?.name || 'ТВОЙ КУРС',
-    bank: s.bank + 0.042 * Math.sin(s.time * 1.3),
-    level: 1,
-    thrust: s.speed,
-    warp: 0.23 + 0.54 * s.speed,
-    course: s.turn,
-    flow: s.flow,
-    glint: 0,
-  };
-  return { pilot, reached: progress >= 1 };
 }

@@ -37,7 +37,7 @@ const amount = () => (guest ? 6 : built(owner));
 const accessible = (i) => !tour && !!displayed()[i];
 const currentTask = (i) => !guest && owner.done === i;
 const themeOf = (d) => {
-  if (guest) return guest === destinations.aurora ? 'aurora' : 'amber';
+  if (guest) return guest.theme || (guest === destinations.aurora ? 'aurora' : 'amber');
   return [null, 'amber', 'lilac', 'aurora'][d.palette];
 };
 const titleOf = (i) =>
@@ -91,7 +91,7 @@ function preview(d, canvas) {
   if (canvas || $('#personal')) engine?.signName(d.name || 'Твой дом');
   engine?.apply(d, displayed(), themeOf(d), canvas, guest ? owner : d);
   const [, land, sea] = palettes[d.palette];
-  engine?.recolor(land, sea);
+  engine?.recolor(guest?.land || land, guest?.sea || sea);
   document.body.style.setProperty('--shift', [0, -41, 153, 76][d.palette] + 'deg');
   if (!engine) {
     const levels = displayed(),
@@ -679,7 +679,7 @@ function help() {
   tips.push([
     'Путешествовать',
     (engine && !reduced.matches
-      ? 'На звезде в центре площади нажми E или «Путешествовать». Из любой точки нажми «Вселенная» или U. В полёте коснись планеты, проведи в её сторону или поверни стрелками ← →. Курс можно сменить до посадки. Пробел ускоряет сближение. '
+      ? 'На звезде в центре площади нажми E или «Путешествовать». Из любой точки нажми «Вселенная» или U. Управляй ракетой стрелками или веди пальцем по стеклу. W и S меняют тягу, пробел ускоряет. V меняет камеру. Нажми на планету или выбери её в списке «Планеты». Вблизи можно облететь планету или сесть. Клавиша H в полёте задаёт курс домой. '
       : 'Открой «Вселенную» или нажми U. Выбери планету и нажми «В гости». ') +
       'Чтобы продолжить с прежнего места, нажми «Домой» или H. В гостях доступны работы для знакомства.',
   ]);
@@ -1016,13 +1016,13 @@ function flyBetweenWorlds(selected) {
       });
       engine.fly(state);
       return () => {
-        target = state.selected;
+        target = state.target?.id;
         steering.stop();
         engine.cover(false);
       };
     },
     (skipped) => {
-      if (!target) {
+      if (skipped || !target) {
         route(false);
         return;
       }

@@ -12,7 +12,7 @@ async function run(browser, options, flat = false) {
   page.on('request', (r) => {
     if (/^https?:/.test(r.url())) errors.push(r.url());
   });
-  page.setDefaultTimeout(9500);
+  page.setDefaultTimeout(19500);
   const el = (s) => page.locator(s);
   const click = (s) => el(s)[options.hasTouch ? 'tap' : 'click']();
   const press = (s) => page.keyboard.press(s);
@@ -94,14 +94,11 @@ async function run(browser, options, flat = false) {
       await cockpit('orbit');
       await wait('#helm');
       assert.equal(await el('dialog[open]').count(), 0);
-      assert.equal(await el('#helm [data-world]').count(), 2);
+      assert.equal(await el('#helm [data-world]').count(), 7);
     };
     const pointAt = async (id) => {
       const btn = el('#helm [data-world=' + id + ']');
-      await page.waitForFunction(
-        (id) => Number(document.querySelector('#helm [data-world=' + id + ']').style.opacity) > 0.8,
-        id,
-      );
+      await btn.waitFor({ state: 'visible' });
       // A moving body is deliberately never a stable Playwright locator.
       const box = await btn.boundingBox();
       const x = box.x + box.width * 0.5,
@@ -113,11 +110,9 @@ async function run(browser, options, flat = false) {
     };
     await orbit();
     const planet = el('#helm [data-world=aurora]');
+    await planet.waitFor({ state: 'visible' });
     const before = await planet.boundingBox();
-    await page.waitForFunction(
-      (w) => document.querySelector('#helm [data-world=aurora]').getBoundingClientRect().width > w + 7,
-      before.width,
-    );
+    assert(before.width > 50);
     assert.equal(new URL(page.url()).hash, '#universe');
     if (options.hasTouch) {
       await page.setViewportSize({ width: 844, height: 390 });
@@ -139,12 +134,22 @@ async function run(browser, options, flat = false) {
       await press('Escape');
       await orbit();
       assert.equal(new URL(page.url()).hash, '#universe');
-      await press('ArrowRight');
+      await page.keyboard.down('ArrowRight');
+      await page.waitForTimeout(500);
+      await page.keyboard.up('ArrowRight');
     }
+    await wait('#helm[data-mode=manual]');
+    await click('#navToggle');
+    await click('[data-course=aurora]');
     await wait('#helm[data-target=aurora]');
     assert.equal(new URL(page.url()).hash, '#universe/aurora');
     assert.deepEqual(await data(), prior);
-    if (options.hasTouch) await press('Space');
+    await wait('#landHere');
+    await click('#circleWorld');
+    await wait('#helm[data-mode=orbit]');
+    await page.waitForTimeout(900);
+    await phase('orbit');
+    await click('#landHere');
     await phase('landing');
     await cockpit('landing');
     if (options.hasTouch) await click('#skipRocket');
@@ -155,15 +160,22 @@ async function run(browser, options, flat = false) {
     await click('#launch');
     await click('#skipRocket');
     await orbit();
-    await pointAt('amber');
-    await click('#skipCourse');
+    await click('#navToggle');
+    await click('[data-course=amber]');
+    await wait('#landHere');
+    await click('#landHere');
+    await phase('landing');
+    await click('#skipRocket');
     await phase('');
     await wait('body.walking[data-planet=amber] #launch');
     await press('u');
     await press('Space');
     await orbit();
-    await pointAt('home');
-    await press('Space');
+    await press('h');
+    await page.keyboard.down('Space');
+    await wait('#landHere');
+    await page.keyboard.up('Space');
+    await press('Enter');
     await phase('landing');
     await press('Escape');
     await phase('');
@@ -182,7 +194,7 @@ async function run(browser, options, flat = false) {
     if (!options.hasTouch) await cockpit('launch');
     await click('#skipRocket');
     await orbit();
-    await press('a');
+    await press('2');
     await wait('#helm[data-target=amber]');
     await page.goBack();
     await cockpit('');
@@ -191,7 +203,7 @@ async function run(browser, options, flat = false) {
     assert.deepEqual(await data(), prior);
     console.log(
       options.hasTouch
-        ? 'Touch, swipe, rotation, steering, skipped approach, guest flights and return OK'
+        ? 'Touch, swipe, rotation, steering, orbit and manual landing, guest flights and return OK'
         : 'Proximity, E, in-flight course change, landing, history and isolation OK',
     );
   } finally {

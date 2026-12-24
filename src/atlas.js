@@ -3,7 +3,11 @@ import { destinations } from './guests.js';
 import { mapFor } from './maps.js';
 import aurora from './aurora.webp';
 import amber from './amber.webp';
-const images = { home: null, aurora, amber };
+import ocean from './ocean.webp';
+import magma from './magma.webp';
+import fantasy from './fantasy.webp';
+import neon from './neon.webp';
+const images = {home:null,aurora,amber,ocean,magma,fantasy,neon};
 const rocket = `<svg class="rocket" viewBox="0 0 124 185" aria-hidden="true">
 <defs>
 <linearGradient id="hull"><stop stop-color="#abaff5"/><stop offset=".37" stop-color="#fff"/><stop offset=".7" stop-color="#f8f6ff"/><stop offset="1" stop-color="#7480db"/></linearGradient>

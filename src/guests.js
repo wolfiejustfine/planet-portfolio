@@ -88,6 +88,102 @@ export const destinations = {
     ],
   },
 };
+// The new travellers share the playable sky and arcade templates. Each has
+// their own caption track, portfolio, favourite project and session records.
+const visitors = [
+  [
+    'ocean',
+    'Океания',
+    'Майя Волна',
+    0,
+    false,
+    '#5de3a7',
+    '#128edf',
+    'Маяк на острове',
+    'Я наблюдаю за морем с маяка и рисую карты островов.',
+    ['Смотри, как тихо в бухте…', 'Вон за облаком наш остров!', 'В окнах маяка уже зажгли свет.'],
+  ],
+  [
+    'neon',
+    'Неон',
+    'Марк Луч',
+    2,
+    true,
+    '#7c69cc',
+    '#16d6ee',
+    'Огни города',
+    'Я придумываю города будущего. Мои дома светятся по вечерам.',
+    [
+      'На площади зажёгся фонарь.',
+      'Крыши стали розовыми, а улицы голубыми!',
+      'С высоты наш город похож на созвездие.',
+    ],
+  ],
+  [
+    'fantasy',
+    'Фантазия',
+    'Лада Сон',
+    2,
+    false,
+    '#d99cf5',
+    '#49cbea',
+    'Сад чудес',
+    'Люблю выращивать гигантские грибы и сочинять истории о полётах.',
+    ['Из травы не видно дороги…', 'Взлетаем над шляпками грибов!', 'Отсюда виден весь сказочный сад.'],
+  ],
+  [
+    'magma',
+    'Магма',
+    'Тим Горин',
+    1,
+    true,
+    '#cb6152',
+    '#ff7a28',
+    'Дыхание вулкана',
+    'Я ищу кометы над вулканами. В моей коллекции есть даже осколок метеорита.',
+    [
+      'Над долиной встаёт горячий воздух.',
+      'Наш шар поднялся выше вулкана!',
+      'Далеко внизу светится река лавы.',
+    ],
+  ],
+];
+for (const [theme, title, name, palette, night, land, sea, filmName, bio, lines] of visitors) {
+  const ice = theme === 'neon' || theme === 'fantasy';
+  destinations[theme] = {
+    theme,
+    title,
+    name,
+    palette,
+    night,
+    land,
+    sea,
+    bio,
+    lines,
+    ice,
+    grade: '8',
+    featured: ice ? 2 : 1,
+    titles: [
+      'Путевые заметки',
+      ice ? 'Звёздные пары' : 'Ловец комет',
+      ice ? 'Волны света' : 'Цвета заката',
+      filmName,
+      'За кадром',
+      'Мой мир',
+    ],
+    slides: [
+      ['moon', title, bio],
+      ['film', filmName, lines[1]],
+      [
+        'game',
+        'Игра на планете',
+        ice
+          ? 'Попробуй запомнить, где спрятались парные звёзды.'
+          : 'Поймай десять комет, пока они кружат в небе.',
+      ],
+    ],
+  };
+}
 function author({ el, place, icon, openSite }) {
   el.innerHTML =
     '<div class="authorLine"><span class="avatar">' +
@@ -107,7 +203,7 @@ function author({ el, place, icon, openSite }) {
   el.querySelector('button').onclick = () => openSite(place.featured);
 }
 function arcade({ el, place, data, icon, $ }) {
-  const ice = place === destinations.aurora;
+  const ice = place === destinations.aurora || place.ice;
   el.innerHTML =
     '<p>' +
     (ice
@@ -266,7 +362,7 @@ function paint(el, ice, hue, phase) {
   );
 }
 function lab({ el, place, $ }) {
-  const ice = place === destinations.aurora;
+  const ice = place === destinations.aurora || place.ice;
   el.innerHTML =
     panorama(ice) +
     '<p>' +
@@ -281,7 +377,7 @@ function lab({ el, place, $ }) {
   sync();
 }
 function film({ el, place, $, icon, openSite }) {
-  const ice = place === destinations.aurora;
+  const ice = place === destinations.aurora || place.ice;
   el.innerHTML =
     panorama(ice) +
     '<div id="transport"><button class="action" id="play"></button><input id="seek" aria-label="Время" type="range" min="0" max="12" value="0" step=".01"><small id="clock"></small></div><blockquote id="line"></blockquote><button class="soft" id="script">' +

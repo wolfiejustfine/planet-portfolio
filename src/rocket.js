@@ -76,7 +76,7 @@ function cabin(parent) {
     for (let i = 0; i < 3; i++) box(band, blue, 0, 1.87 + i * 0.063, 0.701, 0.21, 0.033, 0.022, 0.01);
   }
 }
-function makeShip(root) {
+export function makeShip(root) {
   const ship = group(root),
     shell = group(ship);
   const ice = luminous('#8effff');

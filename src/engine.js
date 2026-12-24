@@ -1,7 +1,7 @@
-import { spaceport } from './rocket.js';
+import { makeShip, spaceport } from './rocket.js';
 import { cockpit } from './cockpit.js';
 import { flightSpace } from './orbit.js';
-import { steerFlight } from './helm.js';
+import { steerFlight } from './spaceflight.js';
 import { sparks } from './plots.js';
 import { at, height as elevation, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
@@ -1082,7 +1082,7 @@ export function init(canvas, labels, events) {
         const { pilot, reached } = steerFlight(course, dt);
         space.draw(r, w, h, course);
         if (reached) space.capture(r, w, h);
-        cabin.draw(r, w, h, tm, pilot);
+        if (!course.external) cabin.draw(r, w, h, tm, pilot);
         if (reached) course.arrive();
       } else if (cruise) {
         const t = tm - cruise.start;
@@ -1212,8 +1212,8 @@ export function init(canvas, labels, events) {
     bookmark,
     arrive,
     fly(state) {
-      space ??= flightSpace();
-      space.prepare(state.choices);
+      space ??= flightSpace(makeShip);
+      space.prepare(state.worlds);
       course = state;
       covered = true;
       pilotMode('orbit');
