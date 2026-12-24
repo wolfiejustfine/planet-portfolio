@@ -1,5 +1,7 @@
 import { spaceport } from './rocket.js';
 import { cockpit } from './cockpit.js';
+import { flightSpace } from './orbit.js';
+import { steerFlight } from './helm.js';
 import { sparks } from './plots.js';
 import { at, height as elevation, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
@@ -203,7 +205,9 @@ export function init(canvas, labels, events) {
   player.add(footShadow);
   const dock = spaceport(world, player, hero, footShadow, events.audio);
   const cabin = cockpit();
-  let cruise = null;
+  let cruise = null,
+    space = null,
+    course = null;
   function pilotMode(value) {
     if (value) document.body.dataset.pilot = value;
     else delete document.body.dataset.pilot;
@@ -1070,13 +1074,17 @@ export function init(canvas, labels, events) {
       dt = Math.min(0.085, tm - last);
     if (document.hidden || contextLost) return;
     if (covered) {
-      // The chart is projected over the same cockpit. No world rendering
-      // or animation loop is needed while the pilot chooses a destination.
-      if (!need && !cruise) return;
+      if (!need && !cruise && !course) return;
       need = false;
       last = tm;
       r.clear();
-      if (cruise) {
+      if (course) {
+        const { pilot, reached } = steerFlight(course, dt);
+        space.draw(r, w, h, course);
+        if (reached) space.capture(r, w, h);
+        cabin.draw(r, w, h, tm, pilot);
+        if (reached) course.arrive();
+      } else if (cruise) {
         const t = tm - cruise.start;
         const u = Math.min(t / cruise.duration, 1);
         const speed = ease(Math.min(u * 4, 1));
@@ -1151,6 +1159,7 @@ export function init(canvas, labels, events) {
       const pilot = dock.pilot;
       if (pilot) {
         if (!document.body.dataset.pilot) pilotMode(sequence.out ? 'launch' : 'landing');
+        if (sequence.approach) space.blend(r, tm - sequence.start);
         cabin.draw(r, w, h, tm, pilot);
       } else if (document.body.dataset.pilot) pilotMode(null);
     }
@@ -1169,7 +1178,7 @@ export function init(canvas, labels, events) {
     }
     if (sequence && (reached || still.matches)) sequence.done();
   }
-  function rocketScene(out, label, done) {
+  function rocketScene(out, label, done, approach) {
     const saved = bookmark();
     if (!out) {
       arrive({ follow: true, cameraLift: floor(front) }, false);
@@ -1179,8 +1188,9 @@ export function init(canvas, labels, events) {
     showLaunch(false);
     paused = true;
     outline.visible = threshold.visible = false;
-    dock.start(out, camera, label);
-    sequence = { start: stamp(), done, out };
+    dock.start(out, camera, label, approach);
+    if (approach) pilotMode('landing');
+    sequence = { start: stamp(), done, out, approach };
     return () => {
       sequence = null;
       pilotMode(null);
@@ -1201,7 +1211,16 @@ export function init(canvas, labels, events) {
     avoidBuild,
     bookmark,
     arrive,
+    fly(state) {
+      space ??= flightSpace();
+      space.prepare(state.choices);
+      course = state;
+      covered = true;
+      pilotMode('orbit');
+      resetInput();
+    },
     cover(value, title, duration) {
+      course = null;
       covered = value;
       cruise = title ? { title, duration, start: stamp() } : null;
       pilotMode(value ? (title ? 'cruise' : 'map') : null);

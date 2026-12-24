@@ -1124,3 +1124,165 @@ body[data-pilot] .here {
     bottom: calc(100% - 1px);
   }
 }
+
+/* During flight the planets and the hands share one WebGL canvas. These
+   controls follow the actual projected positions, including during a turn. */
+body[data-pilot='orbit'] #specks::before {
+  opacity: 1;
+}
+body[data-pilot='orbit']:not(.dark) #specks i {
+  opacity: var(--op);
+}
+#helm,
+#windshield {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+#helm {
+  color: white;
+  isolation: isolate;
+}
+#windshield {
+  cursor: grab;
+}
+#windshield:active {
+  cursor: grabbing;
+}
+#helm .course {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--size);
+  width: var(--size);
+  border-radius: 50%;
+  margin: 0;
+  color: #fff;
+  transition: none;
+  scale: none;
+  touch-action: none;
+}
+.course span {
+  position: absolute;
+  top: calc(50% + var(--nameY));
+  left: calc(50% + var(--inset));
+  transform: translateX(-50%);
+  padding: 4px 13px 5px;
+  min-width: 64px;
+  max-width: min(220px, 32vw);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: 26px;
+  color: white;
+  font-size: clamp(15px, min(2.85dvh, 3vw), 24px);
+  font-weight: 950;
+  line-height: 1.2;
+  background: linear-gradient(115deg, #171b5aad, #1015448c);
+  border: 1px solid color-mix(in srgb, var(--tone) 66%, transparent);
+  box-shadow: 0 3px 14px #00013835;
+  text-shadow: 0 2px 3px #101146;
+}
+.course:is(:hover, :focus-visible, [aria-pressed='true']) span {
+  background: #102153d4;
+  box-shadow: 0 0 15px color-mix(in srgb, var(--tone) 50%, transparent);
+  color: var(--tone);
+  border-color: currentColor;
+}
+.course:before,
+.course:after {
+  content: '';
+  position: absolute;
+  inset: -5%;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-right-color: var(--tone);
+  border-left-color: var(--tone);
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    scale 0.25s;
+  scale: 1.14;
+}
+.course:after {
+  inset: -9%;
+  border-width: 1px;
+}
+.course:is(:hover, :focus-visible, [aria-pressed='true']):before,
+.course:is(:hover, :focus-visible, [aria-pressed='true']):after {
+  opacity: 0.9;
+  scale: 1;
+}
+.course.port span:before {
+  content: '‹ ';
+}
+.course.starboardSide span:after {
+  content: ' ›';
+}
+#leaveCourse,
+#skipCourse {
+  position: absolute;
+  top: max(13px, 3.8dvh, env(safe-area-inset-top));
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 25px;
+  color: #fff;
+  background: #171d5ce6;
+  border: 1px solid #abe4ffa6;
+  box-shadow: 0 4px 10px #1116332e;
+  font-size: clamp(14px, 2.1dvh, 18px);
+}
+#leaveCourse {
+  left: max(12px, 2.4vw, env(safe-area-inset-left));
+  gap: 7px;
+}
+#leaveCourse svg {
+  width: 20px;
+  height: 20px;
+}
+#skipCourse {
+  right: max(12px, 2.4vw, env(safe-area-inset-right));
+}
+#helm .sight {
+  --d: clamp(26px, 4.7dvh, 51px);
+  position: absolute;
+  top: 41.9%;
+  left: 50%;
+  width: var(--d);
+  height: var(--d);
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-radius: 50%;
+  border: 2px solid #b0faffc2;
+  mask-image: repeating-conic-gradient(#000 0 64deg, transparent 65deg 90deg);
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#helm .sight:before {
+  content: '';
+  position: absolute;
+  inset: 42%;
+  border-radius: 100%;
+  background: #c9fcff;
+}
+#helm:not([data-target='']) .sight {
+  opacity: 0;
+}
+.flightReader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 520px), (max-height: 420px) {
+  #leaveCourse,
+  #skipCourse {
+    top: max(8px, env(safe-area-inset-top));
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  #helm .course span {
+    padding: 4px 9px;
+  }
+}

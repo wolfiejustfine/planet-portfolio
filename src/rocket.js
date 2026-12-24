@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { PI, R, tau, v, group, mesh, ball, box, cyl, solid, star, hoop, bake, special } from './shapes.js';
+import { approachHeight } from './orbit.js';
 import { WALK_SCALE } from './gait.js';
 import { softMap } from './paint.js';
 
@@ -301,7 +302,8 @@ export function spaceport(world, player, hero, shadow, audio) {
     flightTime = 2.45,
     touchDown = 1.03;
   const pilot = { text: '', level: 0, thrust: 0, warp: 0, bank: 0, glint: 0 };
-  let inside = false;
+  let inside = false,
+    inbound = false;
 
   const observer = v();
   function idle(active, t, camera) {
@@ -313,7 +315,9 @@ export function spaceport(world, player, hero, shadow, audio) {
     beacon.rotation.z = -0.26;
     base.material.color.setRGB(0.38 + 0.22 * Math.cos(t * 3), 0.98, 1);
   }
-  function start(out, camera, label) {
+  function start(out, camera, label, approach) {
+    inbound = approach;
+    if (inbound) stars.style.setProperty('--orbit', 1);
     takeoff = out;
     status = label;
     lastTime = -1;
@@ -353,7 +357,7 @@ export function spaceport(world, player, hero, shadow, audio) {
     const arc = 4 * jumping * (1 - jumping);
     const seat = smooth(padTime, 2.32, 2.52);
     const progress = clamp((out ? t - liftOff : touchDown - t) / flightTime, 0, 1);
-    const altitude = 78 * progress ** 2.6;
+    const altitude = inbound ? approachHeight(w / h) * progress ** 2 : 78 * progress ** 2.6;
     const burn = out ? smooth(t, 2.99, 3.26) : 1 - smooth(t, 0.93, 1.15);
     const push = out
       ? 0.065 * Math.sin(PI * smooth(t, 3.05, 3.34))
@@ -462,7 +466,7 @@ export function spaceport(world, player, hero, shadow, audio) {
       focus.copy(target);
       orbit = smooth(progress, 0.27, 0.68);
       stars.style.setProperty('--orbit', orbit);
-      pilot.glint = out ? 0 : 1 - smooth(elapsed, 0, 0.45);
+      pilot.glint = out || inbound ? 0 : 1 - smooth(elapsed, 0, 0.45);
       pilot.text = out
         ? t < liftOff
           ? 'К старту!'
@@ -476,11 +480,11 @@ export function spaceport(world, player, hero, shadow, audio) {
             : 'На месте!';
       pilot.level = progress;
       pilot.thrust = out
-        ? 0.12 + 0.83 * smooth(t, 2.88, 3.98) - 0.69 * smooth(progress, 0.89, 1)
+        ? 0.12 + 0.83 * smooth(t, 2.88, 3.98) - 0.57 * smooth(progress, 0.89, 1)
         : 0.15 + 0.85 * progress;
       pilot.warp = out
-        ? smooth(progress, 0.79, 0.92) * (1 - smooth(progress, 0.92, 1))
-        : 1 - smooth(elapsed, 0, 0.61);
+        ? smooth(progress, 0.79, 0.92) * (1 - 0.63 * smooth(progress, 0.92, 1))
+        : 0.77 * (1 - smooth(elapsed, 0, 0.61));
       pilot.bank = bank;
       say(pilot.text);
       return out && progress >= 1;

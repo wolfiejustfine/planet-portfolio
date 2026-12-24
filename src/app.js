@@ -3,6 +3,7 @@ import { levelsFor, describe, mastery, catalogue } from './evolution.js';
 import { record } from './course.js';
 import { mapFor } from './maps.js';
 import { createAtlas } from './atlas.js';
+import { helm } from './helm.js';
 import { destinations, guestProject } from './guests.js';
 import { outlooks } from './terrain.js';
 import { init } from './engine.js';
@@ -439,6 +440,7 @@ document.addEventListener(
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') keyboardFocus = true;
   if (transit) {
+    if (transit.phase === 'orbit') return steering.key(e);
     if (['Escape', 'Space', 'Enter'].includes(e.code)) {
       e.preventDefault();
       if (!e.repeat) {
@@ -676,10 +678,10 @@ function help() {
     ]);
   tips.push([
     'Путешествовать',
-    (engine
-      ? 'На звезде в центре площади нажми E или «Путешествовать». Кнопка «Вселенная» или клавиша U вызовет ракету из любой точки. Когда люк закроется, ты увидишь мир глазами пилота. '
-      : 'Открой «Вселенную» или нажми U. ') +
-      'Выбери планету и нажми «В гости». Через карту можно прилететь на свою площадь. Кнопка «Домой» или H вернёт тебя на прежнее место. В гостях доступны работы для знакомства.',
+    (engine && !reduced.matches
+      ? 'На звезде в центре площади нажми E или «Путешествовать». Из любой точки нажми «Вселенная» или U. В полёте коснись планеты, проведи в её сторону или поверни стрелками ← →. Курс можно сменить до посадки. Пробел ускоряет сближение. '
+      : 'Открой «Вселенную» или нажми U. Выбери планету и нажми «В гости». ') +
+      'Чтобы продолжить с прежнего места, нажми «Домой» или H. В гостях доступны работы для знакомства.',
   ]);
   if (guest)
     tips[1][1] = 'Нажми на здание, его название или цифру от 1 до 6. Звезда отмечает главную работу автора.';
@@ -899,6 +901,7 @@ let current = 'home',
   transit = null;
 const prefix = (key = current) => (key === 'home' ? '' : 'visit/' + key);
 const pathFor = (tail = '', key = current) => [prefix(key), tail].filter(Boolean).join('/');
+const steering = helm({ owner, palettes, destinations });
 const atlas = createAtlas({
   owner,
   select: (key) => navigate('universe/' + key, false),
@@ -933,7 +936,7 @@ function home() {
 }
 function openAtlas() {
   if (tour || modal.open || transit || $('#atlas').open) return;
-  mapFor(owner);
+  if (!engine || reduced.matches) mapFor(owner);
   navigate('universe', true, current, 'launch');
 }
 $('#goHome').onclick = home;
@@ -998,7 +1001,36 @@ function flightPhase(phase, start, finish) {
   $('#stage').inert = true;
   const cleanup = start(() => end(false), scene.skip);
 }
-function playRocket(out, finish) {
+function flyBetweenWorlds(selected) {
+  let target = selected;
+  flightPhase(
+    'orbit',
+    (arrive, skip) => {
+      const state = steering.start(current, selected, {
+        exit: backToPlanet,
+        skip,
+        arrive,
+        change(id) {
+          setPath(pathFor(id ? 'universe/' + id : 'universe'), false);
+        },
+      });
+      engine.fly(state);
+      return () => {
+        target = state.selected;
+        steering.stop();
+        engine.cover(false);
+      };
+    },
+    (skipped) => {
+      if (!target) {
+        route(false);
+        return;
+      }
+      navigate('', false, target, skipped ? 'skipLanding' : 'approach');
+    },
+  );
+}
+function playRocket(out, finish, approach = false) {
   flightPhase(
     out ? 'launch' : 'landing',
     (done, skip) => {
@@ -1008,7 +1040,7 @@ function playRocket(out, finish) {
       panel.hidden = false;
       $('#skipRocket').onclick = skip;
       $('#skipRocket').focus({ preventScroll: true });
-      const restore = engine.rocketScene(out, (line) => (caption.textContent = line), done);
+      const restore = engine.rocketScene(out, (line) => (caption.textContent = line), done, approach);
       return () => {
         panel.hidden = true;
         restore();
@@ -1041,26 +1073,33 @@ function route(allowFlight = true, action) {
   release();
   hint('');
   const animate = allowFlight && !reduced.matches;
+  const landing = ['land', 'approach', 'skipLanding'].includes(action);
   function reveal(skip = false) {
-    if (key !== current) switchPlanet(key, animate && !skip && action !== 'land' && index < 0 && !onMap);
-    engine?.cover(onMap);
+    if (key !== current) switchPlanet(key, animate && !skip && !landing && index < 0 && !onMap);
     audio.outside(!onMap);
+    if (onMap && engine && !reduced.matches) {
+      atlas.hide();
+      flyBetweenWorlds(selected);
+      return;
+    }
+    engine?.cover(onMap);
     if (onMap) {
       atlas.show(current, selected);
     } else {
       atlas.hide();
       if (index !== -1) openSite(index, true);
       else if (parts[0] === 'works') gallery();
-      else if (action === 'land' && engine) {
+      else if (landing && engine) {
         engine.arrive({ follow: true, cameraLift: 0.172 }, false);
-        if (animate && !skip && !reduced.matches) playRocket(false, () => {});
+        if (animate && !skip && !reduced.matches && action !== 'skipLanding')
+          playRocket(false, () => {}, action === 'approach');
       }
     }
   }
   if (action === 'launch' && onMap && engine && animate) {
     playRocket(true, reveal);
-  } else if (key !== current && animate) {
-    const duration = engine && action === 'land' ? 1.65 : 1.18;
+  } else if (key !== current && animate && (!landing || !engine)) {
+    const duration = 1.18;
     const title = key === 'home' ? 'Летим домой' : 'Курс на «' + destinations[key].title + '»';
     engine?.cover(true, title, duration);
     audio.outside(false);

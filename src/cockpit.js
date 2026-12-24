@@ -234,7 +234,7 @@ function overlay(scene, order) {
   plane.renderOrder = order;
   return { canvas, map, plane };
 }
-function instruments(c, text, thrust, level, compact) {
+function instruments(c, text, thrust, level, compact, legend = 'А В Т О П И Л О Т') {
   c.clearRect(-300, -80, 600, 160);
   if (!compact) {
     for (const s of [-1, 1]) {
@@ -259,7 +259,7 @@ function instruments(c, text, thrust, level, compact) {
   c.textAlign = 'center';
   c.font = '900 15px nunito, sans-serif';
   c.fillStyle = '#7bf4ff';
-  c.fillText('А В Т О П И Л О Т', 0, -32);
+  c.fillText(legend, 0, -32, 148);
   for (const s of [-1, 1]) dot(c, s * 86, -37, 4, '#67ffca');
   c.fillStyle = '#fff';
   c.font = '1000 30px nunito, sans-serif';
@@ -309,7 +309,7 @@ function slipstream(scene) {
   streaks.frustumCulled = false;
   streaks.renderOrder = -1;
   scene.add(streaks);
-  return (time, speed, w, h) => {
+  return (time, speed, w, h, course) => {
     streaks.visible = speed > 0.001;
     if (!streaks.visible) return;
     const k = Math.min(w, h);
@@ -320,9 +320,10 @@ function slipstream(scene) {
       const r = (p.r * k) / z;
       const tail = (p.r * k) / (z + 0.135 * speed);
       const s = (p.size * k) / 800;
-      pos.setXYZ(j++, p.x * tail, p.y * tail + h * 0.581, 0);
-      pos.setXYZ(j++, p.x * r + p.y * s, p.y * r - p.x * s + h * 0.581, 0);
-      pos.setXYZ(j++, p.x * r - p.y * s, p.y * r + p.x * s + h * 0.581, 0);
+      const drift = course * w * 0.087;
+      pos.setXYZ(j++, p.x * tail - drift, p.y * tail + h * 0.581, 0);
+      pos.setXYZ(j++, p.x * r + p.y * s - drift, p.y * r - p.x * s + h * 0.581, 0);
+      pos.setXYZ(j++, p.x * r - p.y * s - drift, p.y * r + p.x * s + h * 0.581, 0);
     }
     pos.needsUpdate = true;
   };
@@ -403,12 +404,18 @@ export function cockpit() {
     dial.plane.scale.set(600 * unit, 160 * unit, 1);
     dial.plane.position.y = 95 * unit;
   }
-  function draw(renderer, w, h, time, { text, level, thrust, warp = 0, bank = 0, glint = 0 }) {
+  function draw(
+    renderer,
+    w,
+    h,
+    time,
+    { text, level, thrust, warp = 0, bank = 0, glint = 0, course = 0, flow = time, legend },
+  ) {
     const densityNow = renderer.getPixelRatio();
     if (width !== w || height !== h || density !== densityNow) size(w, h, densityNow);
-    instruments(screen, text, thrust, level, compact);
+    instruments(screen, text, thrust, level, compact, legend);
     dial.map.needsUpdate = true;
-    trails(time, warp, w, h);
+    trails(flow, warp, w, h, course);
     light.visible = glint > 0;
     light.material.opacity = glint;
     light.position.y = h * 0.581;

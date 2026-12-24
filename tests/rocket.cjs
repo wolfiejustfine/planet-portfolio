@@ -1,4 +1,4 @@
-// Exercise boarding, the first-person flight, chart, and landing in the offline build.
+// Exercise the pilot's live course selection and the accessible chart fallback.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -29,8 +29,8 @@ async function run(browser, options, flat = false) {
     assert.equal(await el('#hud').isVisible(), false);
     assert.equal(await el('.jet, .shuttle').filter({ visible: true }).count(), 0);
   };
-  const travel = async (key) => {
-    await click('[data-world=' + key + ']');
+  const chartTravel = async (key) => {
+    await click('#atlas [data-world=' + key + ']');
     await click('#depart');
   };
   try {
@@ -51,7 +51,7 @@ async function run(browser, options, flat = false) {
       await wait('#atlas[open]');
       await phase('');
       await cockpit(flat ? '' : 'map');
-      await travel('amber');
+      await chartTravel('amber');
       await phase('');
       await cockpit('');
       await wait('#goHome');
@@ -89,18 +89,62 @@ async function run(browser, options, flat = false) {
       await cockpit('launch');
       await el('#flightCaption').filter({ hasText: 'Взлёт' }).waitFor();
     }
-    await wait('#atlas[open]');
-    await phase('');
-    await cockpit('map');
-    assert.equal(await el('[data-world]').count(), 3);
+    const orbit = async () => {
+      await phase('orbit');
+      await cockpit('orbit');
+      await wait('#helm');
+      assert.equal(await el('dialog[open]').count(), 0);
+      assert.equal(await el('#helm [data-world]').count(), 2);
+    };
+    const pointAt = async (id) => {
+      const btn = el('#helm [data-world=' + id + ']');
+      await page.waitForFunction(
+        (id) => Number(document.querySelector('#helm [data-world=' + id + ']').style.opacity) > 0.8,
+        id,
+      );
+      // A moving body is deliberately never a stable Playwright locator.
+      const box = await btn.boundingBox();
+      const x = box.x + box.width * 0.5,
+        y = box.y + box.height * 0.5;
+      if (options.hasTouch) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await wait('#helm[data-target=' + id + ']');
+      assert((await btn.getAttribute('aria-pressed')) === 'true');
+    };
+    await orbit();
+    const planet = el('#helm [data-world=aurora]');
+    const before = await planet.boundingBox();
+    await page.waitForFunction(
+      (w) => document.querySelector('#helm [data-world=aurora]').getBoundingClientRect().width > w + 7,
+      before.width,
+    );
+    assert.equal(new URL(page.url()).hash, '#universe');
     if (options.hasTouch) {
       await page.setViewportSize({ width: 844, height: 390 });
-      await wait('[data-world=aurora]');
+      await page.waitForTimeout(260);
     }
-    await travel('aurora');
-    await phase('cruise');
-    await cockpit('cruise');
-    assert((await el('.transit strong').textContent()).includes('Аврора'));
+    await pointAt('amber');
+    await page.waitForTimeout(430);
+    assert.equal(new URL(page.url()).hash, '#universe/amber');
+    if (options.hasTouch) {
+      const session = await page.context().newCDPSession(page);
+      const send = (type, x) =>
+        session.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: 200 }] : [] });
+      await send('touchStart', 220);
+      await send('touchMove', 360);
+      await send('touchMove', 550);
+      await send('touchEnd');
+      await session.detach();
+    } else {
+      await press('Escape');
+      await orbit();
+      assert.equal(new URL(page.url()).hash, '#universe');
+      await press('ArrowRight');
+    }
+    await wait('#helm[data-target=aurora]');
+    assert.equal(new URL(page.url()).hash, '#universe/aurora');
+    assert.deepEqual(await data(), prior);
+    if (options.hasTouch) await press('Space');
     await phase('landing');
     await cockpit('landing');
     if (options.hasTouch) await click('#skipRocket');
@@ -110,13 +154,16 @@ async function run(browser, options, flat = false) {
     if (options.hasTouch) await page.setViewportSize(options.viewport);
     await click('#launch');
     await click('#skipRocket');
-    await travel('amber');
-    await click('#skipCruise');
+    await orbit();
+    await pointAt('amber');
+    await click('#skipCourse');
     await phase('');
     await wait('body.walking[data-planet=amber] #launch');
     await press('u');
     await press('Space');
-    await travel('home');
+    await orbit();
+    await pointAt('home');
+    await press('Space');
     await phase('landing');
     await press('Escape');
     await phase('');
@@ -133,6 +180,10 @@ async function run(browser, options, flat = false) {
     await click('#universe');
     await phase('launch');
     if (!options.hasTouch) await cockpit('launch');
+    await click('#skipRocket');
+    await orbit();
+    await press('a');
+    await wait('#helm[data-target=amber]');
     await page.goBack();
     await cockpit('');
     await phase('');
@@ -140,8 +191,8 @@ async function run(browser, options, flat = false) {
     assert.deepEqual(await data(), prior);
     console.log(
       options.hasTouch
-        ? 'Touch, rotation, skip, travel between guests and return OK'
-        : 'Proximity, E, pilot camera through launch, chart, cruise, landing, history, isolation OK',
+        ? 'Touch, swipe, rotation, steering, skipped approach, guest flights and return OK'
+        : 'Proximity, E, in-flight course change, landing, history and isolation OK',
     );
   } finally {
     await page.close();
