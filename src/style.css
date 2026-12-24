@@ -1414,6 +1414,10 @@ blockquote {
 #modes #sights {color:#177969}
 #modes #sights:hover {background:#d7f6ec}
 .sights .catalogList button {min-height:72px}
+.directions {display:flex;gap:4px;padding:4px;margin:17px 0 0;background:#e8eefb;border-radius:20px}
+.directions button {flex:1;min-height:42px;border-radius:17px;color:#425274;font-size:16px;font-weight:850}
+.directions button[aria-pressed="true"] {background:white;color:#513bc8;box-shadow:0 2px 6px #485d9926}
+.sights .catalogList {margin-top:14px}
 @media (max-width: 760px) {
   #modes button {padding:0 10px; min-height:44px; gap:5px}
   #modes .ico {width:18px}
@@ -1434,4 +1438,14 @@ blockquote {
 }
 @media (prefers-reduced-motion: reduce) {
   button, .night, #tip, #mapImage {transition:none}
+}
+
+@media (max-width: 630px) and (max-height: 700px) and (orientation: portrait) {
+  .walking #enter {bottom:calc(182px + env(safe-area-inset-bottom));min-height:44px;padding:0 12px}
+  .walking #stick {width:82px;height:82px;bottom:calc(83px + env(safe-area-inset-bottom))}
+  .sights .catalogList button {padding:5px 12px;min-height:48px}
+  .sights .directions {margin-top:10px}
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .walking #enter {left:68%;min-height:39px;font-size:13px;padding:0 13px}
 }

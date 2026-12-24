@@ -72,8 +72,7 @@ function hint(msg) {
   tipTimer = setTimeout(() => $('#tip').classList.remove('on'), 3600);
 }
 $$('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
-const symbol = (i) =>
-  '<span class="symbol" style="--c:' + sites[i][2] + '">' + icon(sites[i][1]) + '</span>';
+const symbol = (i) => '<span class="symbol" style="--c:' + sites[i][2] + '">' + icon(sites[i][1]) + '</span>';
 const labels = sites.map(([name, ic, color], i) => {
   const l = document.createElement('button');
   l.className = 'marker';
@@ -177,6 +176,7 @@ night(data.night);
 palette(data.palette);
 $('#profile').onclick = () => openSite(0);
 $('#sights').onclick = chooseSpot;
+let showBuildings = false;
 function chooseSpot() {
   if (!engine) return;
   leave();
@@ -186,34 +186,46 @@ function chooseSpot() {
     'catalog sights',
     '<header><h2 id="modalName">Куда пойдём?</h2>' +
       cross +
-      '</header><div class="catalogList">' +
-      outlooks
-        .map(
-          (o, i) =>
-            '<button data-spot="' +
-            i +
-            '" style="--tint:' +
-            colors[i] +
-            '"><span class="symbol" style="--c:' +
-            colors[i] +
-            '">' +
-            icon(icons[i]) +
-            '</span><span><b>' +
-            o.name +
-            '</b></span>' +
-            icon('next') +
-            '</button>',
-        )
-        .join('') +
-      '</div>',
+      '</header>' +
+      '<div class="directions" role="group" aria-label="Выбор маршрута">' +
+      '<button aria-pressed="true">Природа</button><button aria-pressed="false">Здания</button></div>' +
+      '<div class="catalogList"></div>',
   );
-  $$('[data-spot]').forEach(
-    (button, i) =>
-      (button.onclick = () => {
+  const switchers = $$('.directions button');
+  function destinations(buildings) {
+    showBuildings = buildings;
+    const rows = buildings ? sites : outlooks.map((o, i) => [o.name, icons[i], colors[i]]);
+    switchers.forEach((b, i) => b.setAttribute('aria-pressed', Number(buildings) === i));
+    $('.sights .catalogList').innerHTML = rows
+      .map(
+        ([name, symbol, tint], i) =>
+          '<button data-' +
+          (buildings ? 'building' : 'spot') +
+          '="' +
+          i +
+          '" style="--tint:' +
+          tint +
+          '"><span class="symbol" style="--c:' +
+          tint +
+          '">' +
+          icon(symbol) +
+          '</span><span><b>' +
+          name +
+          '</b></span>' +
+          icon('next') +
+          '</button>',
+      )
+      .join('');
+    $$('.sights .catalogList button').forEach((button, i) => {
+      button.onclick = () => {
         dismiss();
-        engine.visit(i);
-      }),
-  );
+        if (buildings) engine.approach(i);
+        else engine.visit(i);
+      };
+    });
+  }
+  switchers.forEach((button, i) => (button.onclick = () => destinations(i === 1)));
+  destinations(showBuildings);
 }
 $('#walk').onclick = () => walk(true);
 $('#overview').onclick = () => walk(false, true);
@@ -374,17 +386,14 @@ function gallery() {
 function help() {
   leave();
   const tips = [
-    [
-      'Повернуть планету',
-      'Потяни мышью или пальцем. Для масштаба используй колесо, щипок или кнопки + и −.',
-    ],
+    ['Повернуть планету', 'Потяни мышью или пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
     [
       'Открыть работу',
       'Нажми на здание, его название или цифру от 1 до 6. В меню «Все работы» можно выбрать любой проект.',
     ],
     [
       'Гулять',
-      'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. Чтобы сразу попасть на мост, в лес или к причалу, открой «Места» или нажми M. У входа в здание нажми E.',
+      'Выбери «Прогулка». Используй стрелки, WASD, джойстик или нажми на дорожку. Нажми M или открой «Места». В разделе «Природа» выбери маршрут, в разделе «Здания» можно встать у любого входа. Нажми E или кнопку с названием здания, чтобы открыть работу.',
     ],
     ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
     [

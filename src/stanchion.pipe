@@ -1,0 +1,13 @@
+# Brass crowd barrier, with a round cap and an enamel stem. Origin at ground level.
+lod = 0
+n = 16 if lod == 0 else (10 if lod == 1 else 8)
+enamel = "#243055"
+brass = "#ffb532"
+base = cone(.102,.098,.026,segs=n,z0=0) | mat(color=enamel)
+bevel = cone(.099,.047,.046,segs=n,z0=.026) | mat(color=brass)
+stem = cone(.038,.03,.306,segs=n,z0=.072) | mat(color=enamel)
+socket = cyl(.048,.038,segs=n,z0=.072) | mat(color=brass)
+collar = cyl(.053,.038,segs=n,z0=.378) | mat(color=brass)
+lower = cone(.041,.067,.041,segs=n,z0=.416) | mat(color=brass)
+upper = cone(.067,.041,.057,segs=n,z0=.457) | mat(color=brass)
+cap = cone(.041,.017,.012,segs=n,z0=.514) | mat(color="#ffef9f")

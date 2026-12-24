@@ -1,3 +1,4 @@
+import { eveningLights } from './signs.js';
 import * as T from 'three';
 import {
   PI,
@@ -25,7 +26,7 @@ const brass = '#ffb337',
 const pick = (colors) => colors[Math.floor(colors.length * r())];
 // Bob outputs this closed, untransformed mesh in Y-up coordinates.
 // Unpack the three standard geometry streams once, without an async asset fetch.
-export function bobLamp(lampBytes) {
+export function bobLamp(lampBytes, palette = [iron, brass, glow]) {
   const view = new DataView(lampBytes.buffer, lampBytes.byteOffset, lampBytes.byteLength);
   const end = 20 + view.getUint32(12, true);
   const desc = JSON.parse(new TextDecoder().decode(lampBytes.subarray(20, end)));
@@ -49,7 +50,7 @@ export function bobLamp(lampBytes) {
     g.setAttribute('position', read(p.attributes.POSITION));
     g.setAttribute('normal', read(p.attributes.NORMAL));
     g.setIndex(read(p.indices));
-    return [g, [iron, brass, glow][p.material]];
+    return [g, palette[p.material]];
   });
 }
 const lantern = bobLamp(lampBytes);
@@ -255,6 +256,29 @@ export function lighting(world, sites, lamps) {
     spot.rotation.x = -PI / 2;
     p.add(spot);
   }
+  // The emissive panels and the porch use soft pools of light, without extra point lights.
+  const colours = ['#fa73d3', '#85ffec', '#ffb347', '#f673c8', '#ffbf53'];
+  for (let i = 1; i < sites.length; i++) {
+    const site = sites[i],
+      lanterns = group(groupLights);
+    lanterns.position.copy(site.position);
+    lanterns.quaternion.copy(site.quaternion);
+    const mat = haze.clone();
+    mat.color.set(colours[i - 1]);
+    mat.opacity = 0.293;
+    const distance = i === 2 ? 1.713 : i === 3 ? 1.719 : 1.481;
+    for (const s of [-1, 1]) {
+      const light = new T.Sprite(mat);
+      light.position.set(s * 0.875, 1.68, distance);
+      light.scale.set(1.025, 0.645, 1);
+      lanterns.add(light);
+    }
+    const down = new T.Mesh(pool, spill);
+    down.position.set(0, 0.247, 1.51);
+    down.scale.set(0.891, 0.681, 1);
+    down.rotation.x = -PI / 2;
+    lanterns.add(down);
+  }
   const house = group(groupLights);
   house.position.copy(sites[0].position);
   house.quaternion.copy(sites[0].quaternion);
@@ -278,6 +302,7 @@ export function lighting(world, sites, lamps) {
   return {
     night(v) {
       night = groupLights.visible = v;
+      eveningLights(v);
       porch.intensity = v ? 1.87 : 0;
       glass.color.set(v ? '#ffad38' : '#4fc9e3');
       glass.emissiveIntensity = v ? 1.45 : 0;

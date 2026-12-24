@@ -1,3 +1,4 @@
+import {lightFacade} from './signs.js';
 import { tree, meadowDetails } from './orchard.js';
 import { stone } from './paint.js';
 import { causeway, lighting, square, lamp, furniture } from './square.js';
@@ -156,6 +157,7 @@ export function makeWorld(world) {
     const s = ground(world, n);
     models[item.id](s);
     bake(s);
+    if(item.id) lightFacade(s);
     sites.push(s);
     s.userData.site = item.id;
     obstacles.push({ n, size: 1.885 });

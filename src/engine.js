@@ -143,10 +143,15 @@ export function init(canvas, labels, events) {
     ndc = new T.Vector2(),
     tempCam = v();
   const stamp = () => performance.now() / 1000;
+  let posing = false,
+    composition = 0;
+  const portraitZoom = () => clamp(asp * 1.91, 0.7, 1.47);
   function resize() {
     w = innerWidth;
     h = innerHeight;
     asp = w / h;
+    if (posing && focus < 0) zoom = portraitZoom();
+    if (posing && focus >= 0 && homeView) homeView.zoom = portraitZoom();
     mobile = w < 680;
     r.setPixelRatio(
       Math.min(
@@ -193,6 +198,7 @@ export function init(canvas, labels, events) {
     need = true;
   }
   function mode(walk, reset = false) {
+    posing = false;
     homeView = null;
     follow = walk;
     focus = -1;
@@ -217,6 +223,7 @@ export function init(canvas, labels, events) {
         : portrait && i === 1
           ? at(-0.31, 9.21)
           : site.target || at(...site.towards);
+    posing = false;
     homeView = null;
     follow = true;
     focus = -1;
@@ -227,12 +234,30 @@ export function init(canvas, labels, events) {
     moveCamera(look(origin, goal), 0.94, true);
     events.mode(true);
   }
+  function entrance(i) {
+    const { n } = places[i];
+    const spot = n.clone().multiplyScalar(Math.cos(0.266)).addScaledVector(dir(n, front), Math.sin(0.266));
+    return look(spot, n);
+  }
+  function approach(i) {
+    // A small lateral shift leaves the doorway clear and keeps the visitor on dry land.
+    const facing = entrance(i).premultiply(quat().setFromAxisAngle(Y, 0.151));
+    homeView = null;
+    follow = true;
+    focus = -1;
+    setNear(-1);
+    posing = true;
+    heading = 0.27;
+    pitch = 0.577;
+    zoom = portraitZoom();
+    moveCamera(facing, 0.84, true);
+    events.mode(true);
+  }
   function focusSite(i) {
     if (!homeView) homeView = { zoom, pitch, heading, near, view: view.clone(), actor: actor.clone() };
     focus = i;
     zoom = 1;
-    const a = places[i];
-    const target = look(a.door, a.n);
+    const target = i === 1 ? entrance(i) : look(places[i].door, places[i].n);
     moveCamera(target, 0.86, true);
     heading = PI;
   }
@@ -260,6 +285,7 @@ export function init(canvas, labels, events) {
   function spin(dx, dy) {
     if (flight || focus !== -1) return;
     if (follow) {
+      posing = false;
       actor.premultiply(quat().setFromAxisAngle(front, -dx * 0.007));
       pitch = clamp(pitch + dy * 0.004, 0.47, 1.3);
       view.copy(actor);
@@ -281,7 +307,7 @@ export function init(canvas, labels, events) {
       if (node) return node.userData.site;
     }
     if (!hit) return null;
-    const local = hit.normalize().applyQuaternion(view.clone().invert());
+    const local = hit.normalize().applyQuaternion(world.quaternion.clone().invert());
     if (terrainHit.object === pickDeck) {
       const [x, y] = chart(local);
       return y > 0 ? at(x, BRIDGE) : at(PIER, Math.max(-7.12, y));
@@ -369,6 +395,7 @@ export function init(canvas, labels, events) {
     let vel = Math.hypot(x, y);
     let normal = front.clone().applyQuaternion(actor.clone().invert());
     if (vel > (auto ? 0.001 : 0.01)) {
+      posing = false;
       let a =
         (((keys.has('ShiftLeft') || keys.has('ShiftRight') ? 5.8 : 3.72) * dt) / R) *
         (auto ? 1 : Math.min(vel, 1));
@@ -453,20 +480,18 @@ export function init(canvas, labels, events) {
     modeMix = mix(modeMix, Number(follow || focus >= 0), damping);
     peek = mix(peek, Number(focus >= 0), damping);
 
+    composition = mix(composition, Number(posing && focus < 0), damping);
+    world.quaternion.premultiply(quat().setFromAxisAngle(Y, -0.151 * composition));
     const k = modeMix,
       visitDistance = mobile
         ? Math.max(17.5, 6.96 / asp)
         : Math.max(10.65, 7.99 / (asp - clamp(w * 0.405, 366, 456) / h)),
-      dist = mix(12.4, visitDistance, peek) / sZoom;
+      dist = mix(12.4 - 2.25 * composition, visitDistance, peek) / sZoom;
     const angle = mix(pitch, 0.68, peek);
-    cameraLift = mix(
-      cameraLift,
-      elev * (1 - peek) + lift * 0.36,
-      still.matches ? 1 : 1 - Math.exp(-11 * dt),
-    );
+    cameraLift = mix(cameraLift, elev * (1 - peek) + lift * 0.36, still.matches ? 1 : 1 - Math.exp(-11 * dt));
     const fov = mix(32, mix(46, 41, peek), k);
     camera.fov = fov;
-    camera.up.copy(Y);
+    camera.up.set(0, 1 - 0.74 * composition, composition);
     let startDist =
       R /
       Math.sin(
@@ -477,17 +502,25 @@ export function init(canvas, labels, events) {
         ),
       );
     camera.position.set(
-      0,
+      -1.54 * composition,
       -Math.cos(angle) * dist * k,
       mix(startDist, R + cameraLift + Math.sin(angle) * dist, k),
     );
-    camera.lookAt(tempCam.set(0, k * mix(1, 1.81, peek), k * (R + cameraLift + 0.37)));
+    camera.lookAt(
+      tempCam.set(
+        0,
+        k * mix(1 + 0.27 * composition, 1.81, peek),
+        k * (R + cameraLift + 0.37 + 0.64 * composition),
+      ),
+    );
     const x = mobile ? 0 : clamp(w * 0.405, 366, 456) / 2;
     camera.setViewOffset(
       w,
       h,
-      peek * x,
-      peek * (mobile ? h * (h < 611 ? 0.3 : 0.228) : 0) + h * 0.016 * (1 - k),
+      peek * x - (h * (asp < 0.78 ? 0.572 : 0.78) * composition) / (2 * dist * Math.tan((fov * PI) / 360)),
+      peek * (mobile ? h * (h < 611 ? 0.3 : 0.228) : 0) +
+        h * 0.016 * (1 - k) +
+        composition * h * (asp < 0.78 ? (h < 700 ? 0.092 : 0.06) : 0),
       w,
       h,
     );
@@ -497,7 +530,7 @@ export function init(canvas, labels, events) {
       const centre = n
         .clone()
         .multiplyScalar(R + elev + 0.91)
-        .applyQuaternion(view)
+        .applyQuaternion(world.quaternion)
         .applyMatrix4(camera.matrixWorldInverse);
       const depth = -centre.z;
       centre.applyMatrix4(camera.projectionMatrix);
@@ -610,13 +643,13 @@ export function init(canvas, labels, events) {
     season(still.matches ? 0 : tm, night, camera, modeMix > 0.19);
     if (
       need ||
-      lastShadow.angleTo(view) > 0.001 ||
+      lastShadow.angleTo(world.quaternion) > 0.001 ||
       flight ||
       moving > 0.1 ||
       Math.abs(peek - Math.round(peek)) > 0.01
     ) {
       r.shadowMap.needsUpdate = true;
-      lastShadow.copy(view);
+      lastShadow.copy(world.quaternion);
     }
     need = false;
     r.clear();
@@ -634,6 +667,7 @@ export function init(canvas, labels, events) {
   frame();
   return {
     signName,
+    approach,
     visit,
     mode,
     focusSite,
