@@ -57,7 +57,7 @@ async function run(browser, options, flat = false) {
       await wait('#goHome');
       if (!flat) await wait('#launch');
       await click('#goHome');
-      await wait('#inspect');
+      await wait('body[data-planet=home] #journal');
       assert.deepEqual(await data(), prior);
       console.log(flat ? '2D flight path OK' : 'Reduced motion OK');
       return;
@@ -181,6 +181,7 @@ async function run(browser, options, flat = false) {
     await phase('');
     await wait('body.walking[data-planet=home] #launch');
     assert.deepEqual(await data(), prior);
+    await click('#journal');
     await click('#inspect');
     await click('button[data-view=walk]');
     await press('u');

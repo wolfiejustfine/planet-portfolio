@@ -12,17 +12,14 @@
  <div id="labels"></div>
  <div id="hud">
  <button id="profile" class="glass" aria-label="Открыть профиль автора">
- <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
- <defs><linearGradient id="lg" x2=".6" y2="1"><stop stop-color="#b395ff"/><stop offset="1" stop-color="#553ae4"/></linearGradient></defs>
- <g transform="rotate(-27 32 32)"><ellipse cx="32" cy="33" rx="31" ry="9" stroke="#feac41" stroke-width="4" fill="none"/><circle cx="32" cy="32" r="22.8" fill="url(#lg)"/><path d="M17 23 Q23 14 35 15" stroke="#e0ccff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M1 33a31 9 0 0 0 62 0" stroke="#ffbf52" stroke-width="4.4" fill="none"/></g><path fill="#fff" d="M38 20l2.2 5.8L46 28l-5.8 2.2L38 36l-2.2-5.8L30 28l5.8-2.2z"/><path fill="#ffa62f" d="M54 1l2.1 5.9L62 9l-5.9 2.1L54 17l-2.1-5.9L46 9l5.9-2.1z"/>
- </svg>
+ <i class="medal"><img alt="" draggable="false" id="planetBadge"></i>
  <span><b>Моя планета</b><small id="byline">Создать профиль</small></span></button>
  <nav id="journeys" aria-label="Путешествия">
-  <button id="universe" title="Карта планет (U)" aria-label="Вселенная · Карта планет" aria-haspopup="dialog" data-icon="orbit"><span>Вселенная</span></button>
-  <button id="goHome" title="Домой (H)" hidden data-icon="home">Домой</button>
+  <button id="goHome" title="Домой (H)" hidden><i class="toy house"></i>Домой</button>
+  <button id="universe" title="Полететь в космос (U)" aria-label="Вселенная"><i class="toy rocketToy"></i>Вселенная</button>
+  <button id="journal" title="Бортовой журнал (J)" aria-label="Бортовой журнал" aria-keyshortcuts="J" aria-haspopup="dialog"><i class="toy book"></i>Журнал</button>
  </nav>
  <nav id="toolbar" aria-label="Панель управления">
- <button id="all" aria-label="Все работы" class="primary" data-icon="grid">Все работы</button>
  <button id="sound" class="glass round" title="Громкость музыки и эффектов" aria-label="Настройки звука" aria-expanded="false" aria-controls="mixer" data-icon="volume"></button>
  <section id="mixer" class="glass" hidden aria-labelledby="mixTitle">
   <div class="mixHead"><strong id="mixTitle">Звук</strong><button id="mixClose" data-icon="close" aria-label="Закрыть настройки звука"></button></div>
@@ -36,7 +33,10 @@
   </div>
   <button id="mixMute"></button>
  </section>
- <button id="timeButton" class="glass round" title="Время и погода" aria-label="Время и погода" aria-controls="timePanel" aria-expanded="false" data-icon="clock"></button>
+ <div id="weatherStrip">
+ <button id="timeButton" title="Время и погода" aria-label="Время и погода" aria-controls="timePanel" aria-expanded="false"><i id="skySymbol"></i><time id="hudTime"></time><span id="hudWeather"></span></button>
+ <button id="night" title="Включить ночь" aria-label="Включить ночь" data-icon="moon"></button>
+ </div>
  <section id="timePanel" class="glass" hidden aria-labelledby="timeTitle">
   <div class="mixHead"><strong id="timeTitle">Время суток</strong><time id="clockTime"></time><button id="timeClose" data-icon="close" aria-label="Закрыть настройки времени и погоды"></button></div>
   <input id="clockSlider" type="range" min="0" max="1439" step="1" value="360" aria-label="Время на планете">
@@ -54,16 +54,11 @@
     <button data-weather="clear">Ясно</button>
     <button data-weather="event" id="phenomenon"></button>
    </div>
+   <small id="weatherRule">После отлёта погода снова меняется сама.</small>
   </div>
  </section>
- <button id="night" class="glass round" title="Включить ночь" aria-label="Включить ночь" data-icon="moon"></button>
- <button id="help" class="glass round" title="Управление" aria-label="Управление" data-icon="help"></button>
  </nav>
- <button id="progress" class="glass"><span class="star" data-icon="star"></span><b id="goal"></b><span id="seen"></span><span class="trail"></span><span class="go" data-icon="next"></span></button>
- <div id="growthActions">
-  <button class="primary" id="inspect" title="Посмотреть здания" aria-label="Посмотреть здания" data-icon="home">Посмотреть здания</button>
-  <button class="glass" id="projects" title="Мои проекты" aria-label="Мои проекты" data-icon="edit">Мои проекты</button>
- </div>
+ <button id="progress"><i class="toy wing"></i><b id="goal"></b><span id="seen"></span><span class="trail"></span><span class="go" data-icon="next"></span></button>
  <section hidden id="inspection" class="glass" aria-label="Просмотр зданий">
   <div class="inspectHead"><strong>Просмотр зданий</strong><button id="walkLight"></button><button id="leaveInspection" data-icon="close">Выйти</button></div>
   <div class="which"><span></span><select id="buildingList" aria-label="Выбери здание"></select><button id="lightPreview"></button></div>
@@ -78,17 +73,17 @@
   <small class="inspectHint">Поверни вид правой кнопкой мыши или пальцем. Прогресс сохранится без изменений.</small>
  </section>
  <div id="notice" role="status" hidden></div>
- <div id="modes" class="glass" role="group" aria-label="Вид">
- <button id="overview" data-icon="globe" aria-pressed="true">Планета</button>
- <button id="walk" data-icon="walk" aria-pressed="false">Прогулка</button>
- <button id="sights" data-icon="compass" aria-haspopup="dialog" title="Выбрать место для прогулки (M)">Места</button>
+ <div id="modes" role="group" aria-label="Вид">
+ <button id="overview" aria-pressed="true"><i class="toy globeToy"></i>Планета</button>
+ <button id="walk" aria-pressed="false"><i class="toy shoe"></i>Прогулка</button>
+ <button id="sights" aria-haspopup="dialog" title="Выбрать место для прогулки (M)"><i class="toy mapToy"></i>Места</button>
  </div>
  <div id="zoom"><button class="glass round" id="reset" data-icon="center" title="Вернуть исходный вид" aria-label="Вернуть исходный вид"></button>
  <button id="jump" class="primary round" title="Прыжок (пробел)" aria-label="Прыжок" data-icon="jump"></button>
  <div class="glass pair"><button id="plus" data-icon="plus" aria-label="Приблизить"></button><button id="minus" data-icon="minus" aria-label="Отдалить"></button></div></div>
  <div id="stick" aria-label="Джойстик"><div></div></div>
  <button id="enter" class="primary" hidden></button>
- <button id="launch" class="primary" hidden data-icon="rocket" title="Вызвать ракету на звезде (E)">Путешествовать<span> · E</span></button>
+ <button id="launch" class="primary" hidden title="Вызвать ракету на звезде (E)"><i class="toy rocketToy"></i>Вызвать ракету<kbd>E</kbd></button>
  <div id="tip"></div>
  </div>
 </main>
@@ -97,6 +92,24 @@
  <button id="skipRocket" class="glass">Пропустить</button>
 </aside>
 <div id="cover"><div class="loading"></div>Собираем планету…</div>
+<dialog id="logbook" aria-labelledby="bookTitle">
+ <header><i class="toy book"></i><h2 id="bookTitle">Бортовой журнал</h2><button class="closeBook" data-icon="close" aria-label="Закрыть журнал"></button></header>
+ <div class="bookBody">
+  <nav class="tabs" aria-label="Разделы журнала">
+   <div id="growthActions">
+    <button id="projects"><i class="toy paint"></i>Мои проекты</button>
+    <button id="inspect" aria-label="Посмотреть здания"><i class="toy house"></i>Здания</button>
+   </div>
+   <button id="all"><i class="toy photos"></i><span>Все работы</span></button>
+   <button id="help" aria-label="Управление"><i data-icon="help"></i>Помощь</button>
+   <button id="bookQuest"><i class="toy wing"></i><span><small></small><b></b></span><i data-icon="next"></i></button>
+  </nav>
+  <section id="reports" aria-labelledby="reportTitle">
+   <h3 id="reportTitle">Погода на планетах</h3>
+   <div id="reportsList"></div>
+  </section>
+ </div>
+</dialog>
 <dialog id="atlas" aria-labelledby="mapTitle"></dialog>
 <dialog id="modal" aria-labelledby="modalName"></dialog>
 <div id="toast" role="status"></div>

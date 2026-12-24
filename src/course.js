@@ -206,6 +206,7 @@ export function loadCourse(content) {
   else alternative.searchParams.set('course', 'new');
   return {
     data,
+    weatherKey: disabled ? null : 'planet.weather.v1.' + id + (second ? '.new' : ''),
     alternative: original.legacy ? alternative.href : null,
     get issue() {
       return issue;

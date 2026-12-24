@@ -109,7 +109,7 @@ const url = require('node:url').pathToFileURL(path.resolve(process.argv[2] || 'd
     assert((await state()).ring);
     const wet = (await state()).depth;
     await visit('aurora');
-    assert.equal((await state()).depth, 0);
+    assert((await state()).depth < 0.6);
     await click('#walk');
     await run(1200);
     await key('g');
@@ -130,12 +130,18 @@ const url = require('node:url').pathToFileURL(path.resolve(process.argv[2] || 'd
     const before = await state();
     assert(before.vertices > walk.vertices);
     await visit('home');
-    assert(Math.abs((await state()).depth - wet) < 0.025);
+    // Another storm started during our absence. The old puddle dried first.
+    assert.equal(await p.locator('[data-weather=auto]').getAttribute('aria-pressed'), 'true');
+    assert(wet > 0);
+    await click('[data-weather=clear]');
     await tick(55000);
     assert.equal((await state()).depth, 0);
     await visit('aurora');
-    assert.equal((await state()).vertices, before.vertices);
-    assert(Math.abs((await state()).depth - before.depth) < 0.025);
+    // The automatic storm while away has already buried the footprints.
+    assert((await state()).depth > 0.5);
+    const returned = await state();
+    await tick(300);
+    assert.equal((await state()).patches, returned.patches);
     await click('#phenomenon');
     await tick(15400);
     const buried = await state();

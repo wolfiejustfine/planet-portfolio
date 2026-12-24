@@ -1,7 +1,6 @@
 import { deposits } from './deposits.js';
 
-// A forecast belongs to one open planet. The sun can be paused or moved
-// without interrupting a shower. No wall-clock callbacks survive takeoff.
+// A forecast is independent of the renderer, character and solar clock.
 export const climates = {
   home: { name: 'Дождь', icon: 'rain', sky: '#4762a2', mist: '#b7e5ff', shade: 0.93, gust: 0.45 },
   aurora: { name: 'Снегопад', icon: 'snow', sky: '#5974c9', mist: '#d8fcff', shade: 0.68, gust: 0.54 },
@@ -12,9 +11,9 @@ export const climates = {
   magma: { name: 'Пеплопад', icon: 'embers', sky: '#72365e', mist: '#ff9261', shade: 0.75, gust: 0.66 },
 };
 
-export function forecast(id, random = Math.random) {
+export function forecast(id, random = Math.random, first, saved) {
   const surface = deposits(id);
-  let remaining = 14 + random() * 8;
+  let remaining = first ?? 14 + random() * 8;
   let event = false,
     fade = null;
 
@@ -81,6 +80,24 @@ export function forecast(id, random = Math.random) {
         if (mode === 'event') surface.preview();
       }
     },
+    // Manual weather is local to the visit. Let it run its course on departure,
+    // even if the player just set the sky to clear during a snowfall.
+    release() {
+      if (this.mode === 'auto') return;
+      event = this.mode === 'event';
+      remaining = 14 + random() * 8;
+      this.mode = 'auto';
+    },
+    snapshot() {
+      return {
+        event,
+        remaining,
+        mode: this.mode,
+        amount: this.amount,
+        depth: surface.depth,
+        fade: fade && [fade.from, fade.target, fade.seconds, fade.elapsed],
+      };
+    },
     tick(seconds, hold = false, still = false) {
       const before = this.amount;
       if (hold) return false;
@@ -107,5 +124,38 @@ export function forecast(id, random = Math.random) {
       return this.amount !== before;
     },
   };
+  // Only restore numeric weather data. GPU buffers, footsteps and ripples are transient.
+  const unit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
+  if (
+    saved &&
+    unit(saved.depth) &&
+    unit(saved.amount) &&
+    typeof saved.event === 'boolean' &&
+    ['auto', 'clear', 'event'].includes(saved.mode) &&
+    Number.isFinite(saved.remaining) &&
+    saved.remaining > 0 &&
+    saved.remaining <= 90
+  ) {
+    const target = Number(saved.mode === 'auto' ? saved.event : saved.mode === 'event');
+    const [from, to, span, elapsed] = Array.isArray(saved.fade) ? saved.fade : [];
+    if (
+      unit(from) &&
+      target === to &&
+      Number.isFinite(span) &&
+      span >= 1 &&
+      span <= 8 &&
+      Number.isFinite(elapsed) &&
+      elapsed >= 0 &&
+      elapsed < span
+    ) {
+      local.amount = from;
+      transition(to, span);
+      advance(elapsed, false);
+    } else local.amount = target;
+    event = saved.event;
+    remaining = saved.remaining;
+    local.mode = saved.mode;
+    surface.depth = saved.depth;
+  }
   return local;
 }

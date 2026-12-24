@@ -1,0 +1,393 @@
+/* Enamel instrument housings and the nine illustrated objects share one atlas. */
+:root {
+ --west:max(env(safe-area-inset-left),clamp(12px,2.1vw,38px));
+ --east:max(env(safe-area-inset-right),clamp(12px,2.1vw,38px));
+ --north:max(env(safe-area-inset-top),clamp(14px,2.8vh,30px));
+ --south:max(env(safe-area-inset-bottom),clamp(18px,3.8vh,42px));
+ --case:linear-gradient(170deg,#354d8df5 0%,#1e2d62f2 65%,#182556f7);
+ --rim:inset 0 2px 0 #ffffff35, inset 0 -3px 0 #161c5140,0 0 0 2px #c4eeffdf,0 4px 0 2px #172f67b0,0 7px 14px #15165556;
+ --tag:0 2px 0 #16234c,0 0 4px #17254e;
+ --ctrl:50px;
+ --obj:64px;
+ --caption:15px;
+ --token:96px;
+ --tools:54px;
+ --profile-height:63px;
+}
+.toy {
+ display:block;flex:none;width:var(--obj);aspect-ratio:1;
+ background: var(--miniatures) no-repeat 0 0 / 300% 300%;
+ filter:drop-shadow(0 3px 1px #15195559);
+ pointer-events:none;transition:transform .23s cubic-bezier(.27,.96,.46,1.52);
+}
+.shoe{background-position:50% 0}
+.mapToy{background-position:100% 0}
+.rocketToy{background-position:0 50%}
+.book{background-position:50% 50%}
+.wing{background-position:100% 50%}
+.house{background-position:0 100%}
+.photos{background-position:50% 100%}
+.paint{background-position:100% 100%}
+@media (hover:hover) {
+ button:hover .toy{transform:translateY(-3px) rotate(-6deg)}
+}
+#hud button:active .toy,#logbook button:active .toy{transform:translateY(2px) scale(.93)}
+#hud button:focus-visible,#logbook button:focus-visible{outline:3px solid #fff9cb;outline-offset:3px;box-shadow:0 0 0 7px #436ee3}
+#hud #profile {
+ left:var(--west);top:var(--north);color:white;min-height:0;
+ width:max-content;max-width:min(330px,44vw);height:var(--profile-height);
+ border-radius:50px 28px 28px 50px;
+ padding:0 24px 0 0;gap:12px;background:var(--case);box-shadow:var(--rim);
+}
+#profile .medal{
+ position:relative;display:grid;place-items:center;flex:none;
+ height:122%;aspect-ratio:1;border-radius:50%;
+ background:radial-gradient(circle at 54% 36%,#54a9ff,#172d76 66%);
+ border:3px solid #fff6c1;
+ box-shadow:0 0 0 3px #ffb643,0 4px 0 3px #974f3b,0 5px 8px #1e285aaa,inset 0 0 10px #0e1c69;
+}
+#planetBadge{width:125%;height:125%;position:absolute;object-fit:contain;filter:drop-shadow(0 2px 1px #15285780)}
+#hud #profile span{display:block;min-width:0}
+#hud #profile b{font-size:clamp(17px,1.75vw,24px);letter-spacing:-.4px;text-shadow:var(--tag);max-width:100%}
+#hud #profile small{display:block;margin-top:3px;font-size:13px;font-weight:1000;color:#ffdc81;letter-spacing:.25px}
+#hud #toolbar{display:contents}
+#hud #weatherStrip{
+ position:absolute;display:flex;align-items:center;gap:8px;
+ left:var(--west);top:calc(var(--north) + var(--profile-height) + 18px);z-index:4;
+}
+#weatherStrip :is(#night,#timeButton),#toolbar #sound,#zoom button:not(#jump){
+ position:relative;inset:auto;min-height:0;border-radius:50px;
+ color:#fff;box-shadow:var(--rim);background:var(--case);width:var(--ctrl);height:var(--ctrl);padding:0;
+}
+#weatherStrip #night,#weatherStrip #timeButton{height:42px;width:42px}
+#weatherStrip #timeButton{width:auto;padding:0 15px 0 10px;gap:8px;color:white;font-size:14px}
+#weatherStrip #timeButton[aria-expanded=true],#toolbar #sound[aria-expanded=true],#zoom button:not(#jump):hover{background:linear-gradient(#5984ec,#5046c0)}
+#weatherStrip #timeButton:after{display:none}
+#weatherStrip .ico,#toolbar #sound .ico,#zoom .ico{width:22px;height:22px;filter:drop-shadow(0 2px 0 #0002)}
+#skySymbol{display:flex;color:#ffde78}
+#timeButton[data-wet=true] #skySymbol{color:#8fedff}
+#hudTime{font-weight:1000;font-variant-numeric:tabular-nums;font-size:16px}
+#hudWeather{color:#caf2ff;padding-left:9px;border-left:1px solid #ffffff5e}
+#hud #toolbar #sound{position:absolute;right:var(--east);top:calc(var(--north) + 6px)}
+#hud #journeys{
+ position:absolute;top:calc(var(--north) - 6px);right:calc(var(--east) + var(--ctrl) + 12px);
+ left:auto;display:flex;flex-direction:row;align-items:center;width:auto;gap:8px;transform:none;
+}
+#hud #journeys button,#hud #journeys #universe,#hud #journeys #goHome,#hud #modes button{
+ background:none;box-shadow:none;padding:0;width:var(--token);min-width:0;height:auto;
+ min-height:0;gap:0;display:flex;flex-direction:column;position:relative;
+ color:white;font-size:var(--caption);font-weight:1000;line-height:1.28;
+ text-shadow:var(--tag);-webkit-text-stroke:3.8px #1a2c61;paint-order:stroke fill;
+ border-radius:22px;
+}
+#journeys .toy{width:var(--tools)}
+#hud #journeys button::before,#hud #modes button::before{
+ content:"";position:absolute;z-index:-1;top:5%;width:var(--tools);aspect-ratio:1;
+ background:linear-gradient(145deg,#69d4fd,#2461b4 65%,#313a91);border-radius:50%;
+ box-shadow:inset 0 2px 4px #ffffff69,0 0 0 2px #f1fdff,0 4px 0 2px #24428d,0 6px 12px #17236777;
+}
+#hud #journeys #journal::before{background:linear-gradient(135deg,#edabff,#8447d7)}
+#hud #journeys #goHome::before{background:linear-gradient(135deg,#a4fff9,#159eaa)}
+#hud #journeys .toy{margin:-3px 0 4px;scale:1.05}
+#hud #modes{
+ position:absolute;bottom:var(--south);left:50%;transform:translateX(-50%);
+ display:flex;gap:0;align-items:end;justify-content:center;max-width:none;
+ background:var(--case);box-shadow:var(--rim);border-radius:38px;padding:0 14px 9px;
+ height:calc(var(--obj) + 5px);width:max-content;
+}
+#hud #modes button{padding:0;gap:1px}
+#hud #modes button:before{
+ width:calc(var(--obj) + 6px);top:-1px;
+ box-shadow:inset 0 3px 8px #0005,0 0 0 3px #1a2c62,0 -2px 0 4px #bcddff;
+ background:#203769;
+}
+#hud #modes button[aria-pressed=true]:before{
+ background:radial-gradient(circle at 46% 41%,#fffcae,#ffb631 70%,#df6c26);
+ box-shadow:inset 0 2px 5px #fff3ba,0 0 0 3px #ffdf71,0 0 0 6px #21336c,0 0 14px 6px #ffef8866;
+}
+#hud #modes [aria-pressed=true]{color:#ffdf71}
+#hud #modes .toy{margin-bottom:3px;scale:.88}
+#hud #modes [aria-pressed=true] .toy{scale:1.06;translate:0 -4px}
+#hud #progress {
+ display:grid;grid-template-columns:58px auto 16px;grid-template-rows:20px 18px 6px;
+ gap:3px 9px;min-height:0;align-items:center;text-align:left;background:var(--case);
+ padding:10px 12px 10px 0;border-radius:30px 21px 21px 30px;
+ color:white;left:var(--west);bottom:var(--south);top:auto;transform:none;
+ box-shadow:var(--rim);width:auto;max-width:unset;
+}
+#hud #progress .wing{grid-row:1/4;width:63px;margin-left:-5px}
+#hud #goal,#hud #seen{display:block;grid-column:2;max-width:none;white-space:nowrap;line-height:1.15}
+#hud #goal{font-size:17px;font-weight:1000;color:#ffdf75}
+#hud #seen{color:#d8ecff;font-size:12px}
+#hud #progress .go{display:flex;color:#ffd97f}
+#hud #progress .trail{display:flex;gap:3px;margin:0;height:6px;grid-row:3}
+#hud .trail i{width:auto;height:100%;border-radius:6px;background:#101f48;box-shadow:0 1px 0 #ffffff4f}
+#hud .trail .visited{background:linear-gradient(#fff9a4,#ffb121)}
+#hud #launch,#hud #enter{
+ bottom:calc(var(--south) + var(--obj) + 52px);padding:0 18px;
+ border-radius:24px;min-height:46px;color:#452811;font-weight:1000;font-size:17px;
+ background:linear-gradient(#ffed8b,#ffc43e 61%,#ffb229);
+ box-shadow:inset 0 2px 1px #fff8ac,0 0 0 2px #fff8cb,0 5px 0 2px #bd6329,0 10px 16px #38134352;
+}
+#hud #launch .toy{width:49px;margin:-6px 4px -3px -20px;rotate:-13deg}
+#launch kbd{font:bold 14px nunito;color:white;padding:2px 7px;border-radius:7px;background:#7d4919;box-shadow:0 2px 1px #fffd}
+#hud #tip{bottom:calc(var(--south) + var(--obj) + 55px)}
+#hud #notice{top:calc(var(--north) + var(--profile-height) + 74px)}
+#hud #zoom{right:var(--east);bottom:var(--south);gap:10px}
+#hud #zoom .pair {background:none;box-shadow:none;display:grid;gap:7px;overflow:visible}
+#zoom .pair:after{display:none}
+#hud #zoom .pair button{width:var(--ctrl);height:var(--ctrl)}
+#hud #jump{border-radius:50%;background:linear-gradient(#70f8e3,#13bab3 66%,#1284a5);box-shadow:var(--rim)}
+#hud #stick{box-shadow:0 0 0 3px #d5faffac,inset 0 3px 10px #05256577;background:#1629606b;left:var(--west)}
+#stick div{box-shadow:var(--rim);background:linear-gradient(#fbfeff,#a6d9fc)}
+#hud #mixer,#hud #timePanel {
+ position:fixed;top:calc(var(--north) + var(--tools) + 32px);right:var(--east);z-index:10;
+ max-height:calc(100dvh - var(--north) - var(--tools) - 50px);overflow:auto;
+}
+#hud #timePanel{right:auto;left:var(--west);top:calc(var(--north) + var(--profile-height) + 69px);max-height:calc(100dvh - var(--north) - var(--profile-height) - 84px)}
+#weatherRule{display:block;color:#546589;font-size:12px;margin:8px 0 0;text-align:center}
+#hud #timePanel,#hud #mixer,#modal:not(.celebration),#logbook,#inspection{
+ border:3px solid white;
+ box-shadow:0 0 0 3px #465394,0 7px 0 3px #27366f,0 16px 38px #0b134e5e;
+}
+#modal:is(.catalog,.guide,.sheet) header,#logbook header{
+ color:#fff;text-shadow:var(--tag);
+ background:linear-gradient(165deg,#4264b7,#40379b);border-radius:23px 23px 12px 12px;
+}
+#modal:is(.catalog,.guide) header{margin:-14px -15px 18px;padding:12px 15px}
+#modal .xclose,#logbook .closeBook{color:white;background:linear-gradient(#ff8c77,#dc425a);box-shadow:0 3px #9f324d,inset 0 2px #ffffff6b}
+#modal.sheet header small{color:#dcf4ff;text-shadow:none}
+#modal .catalogList button{box-shadow:inset 0 -3px 0 #24356919;border:1px solid #7487cf30}
+/* Flight log and live reports */
+#logbook {
+ width:min(744px,calc(100vw - var(--west) - var(--east) - 6px));max-width:none;
+ background:linear-gradient(140deg,#f8fcff,#e2e8ff);
+ padding:0 20px 20px;overscroll-behavior:contain;
+}
+#logbook header{
+ margin:0 -20px 18px;padding:12px 19px;
+ position:sticky;top:0;z-index:2;justify-content:start;
+ border-radius:0 0 25px 25px;box-shadow:0 4px 0 #34397b;
+ background:radial-gradient(ellipse at 30% 100%,#7559e6,transparent 65%),linear-gradient(130deg,#283779,#354b9e);
+}
+#bookTitle{margin-right:auto;line-height:1.04}
+#logbook header .toy{width:53px}
+.bookBody{display:grid;grid-template-columns:37% 1fr;gap:20px;align-items:start}
+#logbook #growthActions{display:contents}
+#logbook .tabs{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:5px 0}
+#logbook .tabs button{
+ min-height:110px;width:auto;gap:3px;flex-direction:column;
+ padding:8px 3px;color:#2d377a;font-size:14px;font-weight:1000;
+ background:linear-gradient(#fff,#e4e6ff);box-shadow:0 4px 0 #b0b4eb,0 6px 6px #34357723;
+ border-radius:24px;border:2px solid white;
+}
+#logbook .tabs .toy{width:64px}
+#logbook #help i{background:linear-gradient(#60dffe,#4672de);color:white;display:grid;place-items:center;width:57px;height:57px;border-radius:50%;box-shadow:0 4px #3352aa;margin:2px 0 5px}
+#logbook #help svg{width:47px;height:47px}
+#reportTitle{font-size:19px;color:#36407c;margin:0 0 9px;font-weight:1000}
+#reportsList{display:grid;gap:5px}
+#reportsList button{
+ display:grid;grid-template-columns:43px minmax(0,1fr) 24px 85px 24px;
+ gap:8px;text-align:left;background:#ffffffd9;
+ border-radius:17px;padding:3px 11px 3px 4px;
+ box-shadow:0 2px 0 #23337425;
+}
+#reportsList img{display:block;width:100%;height:auto;max-height:45px;object-fit:contain;scale:1.15}
+#reportsList b,#reportsList small{font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#reportsList b{font-size:16px;line-height:1.14}
+#reportsList small{font-size:12px}
+#reportsList i,#reportsList em{display:flex;color:#df8b0d}
+#reportsList em{color:#5944bb}
+#reportsList .cloudy i{color:#2682c9}
+#reportsList svg{width:22px;height:22px}
+#reportsList strong{font-size:14px;font-weight:900}
+#reportsList .local{background:#ffefb9;box-shadow:inset 0 0 0 2px #ffc664,0 2px #efb353}
+#logbook .tabs button:hover,#reportsList button:not(.local):hover{background:#c9faff}
+#logbook .closeBook{width:42px;height:42px;flex-shrink:0;border-radius:50%}
+#logbook .closeBook svg{width:21px}
+#logbook[open]{animation:arrive .18s ease-out}
+#logbook::backdrop{background:#10174d7a;backdrop-filter:blur(6px)}
+@media(max-width:970px),(max-height:620px){
+ :root{--ctrl:44px;--obj:53px;--caption:13px;--token:79px;--tools:47px;--profile-height:52px}
+ #hud #progress{grid-template-columns:43px auto 10px;padding:8px 8px 8px 0;gap:2px 5px}
+ #hud #progress .wing{width:55px}
+ #hud #progress #goal{font-size:15px}
+ #hud #seen{font-size:10px}
+ #hud #profile{gap:9px;padding-right:15px}
+ #hud #profile small{font-size:12px}
+ #hud #timePanel{top:calc(var(--north) + var(--profile-height) + 60px)}
+ #hud #launch,#hud #enter{font-size:15px;min-height:42px}
+ #hud #launch .toy{width:43px}
+}
+@media(max-width:760px),(max-height:510px),(pointer:coarse){
+ #hud #progress {top:calc(var(--north) + var(--profile-height) + 72px);bottom:auto;left:var(--west);display:flex;gap:4px;padding:0 12px 0 0;min-height:42px}
+ #hud #progress :is(.trail,.go,#seen),#hud #launch kbd{display:none}
+ #hud #progress .wing{width:51px;height:auto;margin-block:-6px}
+ #hud #modes{padding-inline:6px;border-radius:24px}
+ #hud #journeys{gap:2px;right:calc(var(--east) + var(--ctrl) + 4px)}
+ #hud #weatherStrip{top:calc(var(--north) + var(--profile-height) + 13px)}
+ #hud #notice{top:calc(var(--north) + var(--profile-height) + 126px)}
+ #hud #tip{font-size:12px}
+}
+@media(max-width:700px),(max-height:510px){
+ :root{--obj:43px;--tools:40px;--caption:12px;--token:68px;--ctrl:40px;--profile-height:46px;--north:max(11px,env(safe-area-inset-top));--south:max(13px,env(safe-area-inset-bottom))}
+ #hud #modes{padding-bottom:6px}
+ #hud #modes .toy{margin-bottom:2px}
+ #hud #journeys .toy{margin-bottom:3px}
+ #hud #zoom{gap:7px}
+ #hud #zoom .pair{gap:6px}
+ #hud #profile b{font-size:16px}
+ #hud #profile small{font-size:11px;margin-top:1px}
+ #hud #launch,#hud #enter{bottom:calc(var(--south) + 95px);font-size:14px;min-height:39px}
+ #hud #progress{top:calc(var(--north) + var(--profile-height) + 63px);min-height:38px}
+ #hud #progress #goal{font-size:13px}
+ #hud #progress .wing{width:45px}
+ #hud #weatherStrip #night,#weatherStrip #timeButton{height:39px}
+ #weatherStrip #timeButton{font-size:12px;gap:5px;padding:0 9px}
+ #hudTime{font-size:14px}
+ #hud #weatherStrip #night{width:39px}
+ #hud #weatherStrip .ico{width:19px;height:19px}
+ #hud #timePanel,#hud #mixer{max-width:calc(100vw - var(--east) - var(--west))}
+ #hud #mixer{top:calc(var(--north) + 59px)}
+ #logbook{padding:0 12px 14px;border-radius:25px}
+ #logbook header{margin:0 -12px 14px;padding:7px 12px;border-radius:0 0 17px 17px}
+ #logbook header .toy{width:39px}
+ #logbook h2{font-size:21px}
+ .bookBody{grid-template-columns:minmax(0,1fr);gap:10px}
+ #logbook .tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ #logbook .tabs button{border-radius:16px;font-size:11px;padding:5px 1px;line-height:1.05;min-height:70px;overflow-wrap:anywhere}
+ #logbook .tabs .toy{width:42px}
+ #logbook #help i{width:36px;height:36px}
+ #logbook #help svg{width:29px;height:29px}
+ #reportsList button{grid-template-columns:35px minmax(0,1fr) 18px 70px 20px;gap:4px;min-height:45px;padding-right:6px}
+ #reportsList b{font-size:14px}
+ #reportsList strong{font-size:12px}
+ #reportsList small{font-size:11px}
+ #reportsList svg{width:18px;height:18px}
+ #reportTitle{font-size:16px}
+}
+@media(max-width:519px){
+ #hud #journeys{right:var(--east);gap:1px}
+ #hud #journeys button,#hud #journeys #universe,#hud #journeys #goHome{width:62px;font-size:11px}
+ #hud #profile{max-width:calc(100vw - 165px)}
+ body[data-planet]:not([data-planet=home]) #hud #profile{max-width:calc(100vw - 218px)}
+ #hud #toolbar #sound{top:calc(var(--north) + var(--profile-height) + 13px)}
+ #hud #mixer{top:calc(var(--north) + 108px);max-height:calc(100dvh - var(--north) - 125px)}
+ #hud #zoom{bottom:calc(var(--south) + 87px)}
+ .walking #hud #stick{width:94px;height:94px;bottom:calc(var(--south) + 83px)}
+ .walking #hud #jump{width:57px;height:59px;bottom:0;right:0}
+ .walking #hud #zoom{padding-bottom:72px}
+ #hud #launch,#hud #enter{bottom:calc(var(--south) + 95px);max-width:calc(100vw - 226px);white-space:normal;line-height:1.1;min-height:44px;padding:3px 12px;text-align:center;gap:3px}
+ #hud #launch .toy{width:36px;margin-left:-13px}
+ #hud #tip{max-width:calc(100vw - 160px)}
+ #hud #timePanel{width:calc(100vw - var(--east) - var(--west))}
+ #hud #progress{top:calc(var(--north) + var(--profile-height) + 64px)}
+}
+@media(max-width:375px){
+ #hud #profile{padding-right:10px;gap:6px;max-width:calc(100vw - 148px)}
+ body[data-planet]:not([data-planet=home]) #hud #profile{max-width:calc(100vw - 202px)}
+ #hud #profile b{font-size:14px}
+ #profile .medal{height:105%}
+ #hud #journeys button,#hud #journeys #goHome,#hud #journeys #universe{width:56px;font-size:10px}
+ #hud #launch,#hud #enter{max-width:calc(100vw - 194px);left:53%;padding:4px 7px;font-size:12px}
+ .walking #hud #stick{width:79px;height:79px}
+ #hud #progress .wing{width:40px}
+ #logbook .tabs button{font-size:10px}
+}
+@media(max-height:510px) and (min-width:520px) {
+ #hud #timePanel,#hud #mixer{
+ top:50%;left:50%;right:auto;transform:translate(-50%,-50%);max-height:calc(100dvh - 26px);
+ }
+ #hud #progress {width:44px;height:40px;padding:0}
+ #hud #progress #goal{display:none}
+ #hud #progress .wing{margin:0}
+ .walking #hud #stick{bottom:var(--south);width:84px;height:84px}
+ .walking #hud #jump{width:54px;height:54px;bottom:2px;right:calc(100% + 13px)}
+ #hud #tip{bottom:calc(var(--south) + 65px);max-width:50vw}
+ #logbook{max-height:calc(100dvh - 28px)}
+ #weatherRule{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ .toy,#logbook[open]{transition:none;animation:none}
+ button:hover .toy{transform:none}
+}
+/* Keep the active task, location and context action distinct at compact sizes. */
+.wing {clip-path:inset(5% 0 7% 0)}
+#logbook .tabs #bookQuest{
+ grid-column:1/-1;min-height:74px;padding:8px;display:grid;grid-template-columns:52px 1fr 22px;
+ text-align:left;gap:6px;line-height:1.12;background:var(--case);color:white;box-shadow:0 4px #19295e;
+}
+#logbook #bookQuest .toy{width:53px}
+#logbook #bookQuest b{font-size:16px}
+#logbook #bookQuest small{font-size:13px;font-weight:900;color:#ffdd7a;margin-bottom:3px}
+#bookQuest .ico{width:20px}
+#logbook .tabs button:hover{scale:1.02}
+#logbook .tabs:has(#growthActions[hidden]) #bookQuest{grid-row:1}
+.no3d #hud #modes,.no3d #hud #zoom,.no3d #hud #weatherStrip #timeButton{display:none}
+@media (max-width:760px),(max-height:510px),(pointer:coarse){
+ #hud #progress{grid-template-rows:auto;}
+}
+@media (max-width:700px){
+ #logbook .tabs #bookQuest{display:none}
+ #logbook .tabs:has(#growthActions[hidden]){grid-template-columns:1fr 1fr}
+ #logbook .tabs:has(#growthActions[hidden]) button{min-height:48px;flex-direction:row;gap:8px;font-size:13px}
+}
+@media (max-width:520px) {
+ #hud #profile small{max-width:100%}
+ #hud #profile span{flex:1}
+ #hud #profile b{max-width:100%}
+ body:not(.walking):not(.wild) #hud #progress {top:auto;bottom:calc(var(--south) + 89px)}
+}
+@media (max-width:375px){
+ #hud #profile small{font-size:10px}
+ #hud #profile b{font-size:13px}
+ #logbook header{gap:7px}
+ #logbook h2{font-size:17px}
+ #logbook header .toy{width:29px}
+ #reportsList button{grid-template-columns:29px minmax(0,1fr) 17px 64px 17px;gap:3px}
+ #reportsList b{font-size:13px}
+ #reportsList small{font-size:10px}
+ #reportsList strong{font-size:11px}
+}
+@media (max-height:510px) and (min-width:520px){
+ #hud #launch,#hud #enter{
+   bottom:calc(var(--south) + 85px);right:calc(var(--east) + var(--ctrl) + 14px);left:auto;transform:none;font-size:13px;
+   white-space:normal;line-height:1.1;max-width:119px;padding:3px 9px;
+ }
+ #hud #launch .toy{margin-left:-13px;width:33px}
+ #hud #weatherStrip #hudWeather{display:none}
+ #hud #modes{height:42px}
+ #hud #modes .toy{width:38px}
+ #hud #modes button:before{width:40px}
+ #hud #modes button{font-size:11px}
+ #logbook .tabs{grid-template-columns:repeat(4,1fr)}
+ #logbook .tabs #bookQuest{display:none}
+}
+@media(max-width:620px),(max-height:540px){
+ #stage .marker{font-size:0;gap:0;min-height:34px;width:34px;padding:2px;}
+ #stage .marker .symbol{width:30px;height:30px}
+ #stage .marker .ico{width:19px;height:19px}
+}
+
+@media (max-width:375px){
+ body[data-planet]:not([data-planet=home]) #hud #profile{max-width:calc(100vw - 194px);padding-right:7px}
+ #hud #profile small{letter-spacing:0}
+}
+@media (max-width:520px) and (max-height:620px){
+ #logbook{max-height:calc(100dvh - 26px);padding-bottom:9px}
+ #logbook header{margin-bottom:7px}
+ #logbook .tabs button{min-height:60px;font-size:10px}
+ #logbook .tabs .toy{width:33px}
+ #logbook .tabs #help i{width:28px;height:28px}
+ #logbook .tabs #help svg{width:22px}
+ #logbook .bookBody{gap:4px}
+ #reportsList{gap:4px}
+ #reportsList button{padding-block:1px;min-height:44px}
+}
+@media (min-width:701px) and (max-height:510px){
+ #logbook .tabs{grid-template-columns:repeat(2,1fr)}
+ #logbook .tabs button{min-height:85px}
+}
+@media(max-width:620px),(max-height:540px){
+ #stage .marker::before{display:none}
+}

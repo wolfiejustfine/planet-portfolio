@@ -89,6 +89,7 @@ const url = require('node:url').pathToFileURL(path.resolve(process.argv[2] || 'd
     await key('b');
     await tick(1500);
     assert.equal((await read()).dawn, 1);
+    await push('#journal');
     await push('#inspect');
     await tick(1800);
     await push('#lightPreview');

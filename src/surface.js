@@ -14,7 +14,9 @@ export function driftHeight(n, height) {
     sin(x * 1.6 + y * 0.84 + cos(z * 2.7)) * cos(y * 2.2 - z * 1.7) +
     0.45 * sin(y * 3.1 - x * 3.7 + 0.8 * z) +
     0.28 * cos(5.3 * z + 2.7 * x);
-  return edge * (0.157 + 0.059 * folds);
+  // Wind packs deeper banks on the lee side, leaving shallow hollows.
+  const bank = smooth(0.08, 1.08, cos(x * 1.52 - y * 0.78 + sin(z * 1.6)) * 0.68 + folds * 0.48);
+  return edge * (0.145 + 0.052 * folds + 0.185 * bank);
 }
 
 // Estimate hollows from the relative elevations of adjacent vertices. Small
@@ -170,6 +172,7 @@ const snowLight = `
     float cover=smoothstep(.0,.68,layer)*smoothstep(.0,.084,capacity);
     vec3 ice=mix(vec3(.43,.64,.96),vec3(.97,1.,1.),sheen*.64+.33);
     ice*=mix(vec3(.31,.43,.92),vec3(1.),daylight);
+    ice*=.85+.22*smoothstep(.07,.38,capacity);
     float glint=smoothstep(.986,1.,sin(dot(q,vec3(67.,43.,62.)))*cos(dot(q,vec3(41.,-36.,27.))));
     outgoingLight=mix(outgoingLight,ice*(.83-.25*shade)+.33*outgoingLight,.87*cover);
     outgoingLight+=cover*glint*vec3(.54,.65,1.)*(.58+.42*cos(surfaceTime*2.+q.x*51.));

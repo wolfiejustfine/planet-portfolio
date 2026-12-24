@@ -132,6 +132,8 @@ function observe() {
     await p.waitForFunction(() => window.fxBus && window.musicBus);
     assert.equal(await slider('music').inputValue(), '62');
     assert.equal(await slider('effects').inputValue(), '44');
+    await p.locator('#mixClose').click();
+    await p.locator('#journal').click();
     await p.locator('#help').click();
     assert.ok((await mix())[2] < 0.005);
     await key.press('Escape');

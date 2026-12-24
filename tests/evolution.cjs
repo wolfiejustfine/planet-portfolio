@@ -30,7 +30,10 @@ function flat() {
     await p.evaluate(() => document.fonts.ready);
   }
   const el = (q) => p.locator(q),
-    click = (q) => el(q).click(),
+    click = async (q) => {
+      if (['#inspect', '#projects'].includes(q)) await el('#journal').click();
+      await el(q).click();
+    },
     press = (k) => p.keyboard.press(k);
   const closed = () => el('dialog[open]').waitFor({ state: 'hidden' });
   const data = () => p.evaluate((key) => JSON.parse(localStorage[key]), key);

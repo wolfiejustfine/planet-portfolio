@@ -126,6 +126,7 @@ function flatMap() {
     assert.equal(await p.locator('#record,#attach').count(), 0);
     assert.deepEqual((await saved()).seen, []);
     await close();
+    await click('#journal');
     await click('#all');
     await click('[data-site="3"]');
     await exists('.locked');
@@ -390,6 +391,7 @@ function flatMap() {
     };
     const old = await layer();
     assert.equal(await p.locator('.area:visible').count(),0);
+    await click('#journal');
     await click('#all');
     await click('[data-site="5"]');
     await exists('.locked');

@@ -357,10 +357,12 @@ export function init(canvas, labels, events) {
   const illuminate = surfaceLight(scene, hemi, light, rim, fill, spot, glow, effects);
   let clock,
     localWeather,
+    weatherAmount = 0,
     lastWindShadow = 0;
   function setClock(next, forecast) {
     clock = next;
     localWeather = forecast;
+    weatherAmount = forecast.amount;
     solar = clock.light;
     illuminate(solar, wild?.region.id, localWeather);
     need = true;
@@ -914,6 +916,7 @@ export function init(canvas, labels, events) {
     const slots = [],
       cpos = camera.position;
     const compact = w < 620 || h < 540;
+    const controls = follow ? [] : events.hudBounds();
     for (let i = 0; i < 6; i++) {
       const el = labels[i],
         o = places[i],
@@ -963,6 +966,40 @@ export function init(canvas, labels, events) {
         cx = clamp(cx + Math.sign(top.x) * Math.min(46, h * 0.057), W / 2 + 9, w - W / 2 - 9);
       }
 
+      if (asp > 1.55 && h < 530 && Math.abs(center.y) > 0.25)
+        cx = clamp(cx + Math.sign(top.x) * 0.46 * W, W / 2 + 9, w - W / 2 - 9);
+      // Avoid covering a building marker with an instrument or touch target.
+      const marginX = W / 2 + 9,
+        marginY = H / 2 + 11;
+      const fits = (x, y) =>
+        controls.every(
+          (rect) =>
+            x <= rect.left - marginX ||
+            x >= rect.right + marginX ||
+            y <= rect.top - marginY ||
+            y >= rect.bottom + marginY,
+        );
+      if (!fits(cx, cy)) {
+        let best = Infinity,
+          nextX = cx,
+          nextY = cy;
+        const trySlot = (x, y) => {
+          if (x < marginX || x > w - marginX || y < marginY || y > h - marginY) return;
+          const distance = Math.hypot(x - cx, y - cy);
+          if (distance >= best || !fits(x, y)) return;
+          best = distance;
+          nextX = x;
+          nextY = y;
+        };
+        for (const box of controls) {
+          trySlot(cx, box.bottom + marginY);
+          trySlot(cx, box.top - marginY);
+          trySlot(box.right + marginX, cy);
+          trySlot(box.left - marginX, cy);
+        }
+        cx = nextX;
+        cy = nextY;
+      }
       if (
         Math.abs(top.x) > 1.3 ||
         Math.abs(top.y) > 1.2 ||
@@ -971,8 +1008,6 @@ export function init(canvas, labels, events) {
         el.hidden = true;
         continue;
       }
-      if (asp > 1.55 && h < 530 && Math.abs(center.y) > 0.25)
-        cx = clamp(cx + Math.sign(top.x) * 0.46 * W, W / 2 + 9, w - W / 2 - 9);
       slots.push({ x: cx, y: cy, w: W });
       el.style.translate = Math.round(cx) + 'px ' + Math.round(cy) + 'px';
       el.classList.toggle('below', cy > h * (1 - center.y) * 0.5);
@@ -1237,14 +1272,21 @@ export function init(canvas, labels, events) {
     if (!idle) idleSince = tm;
     // Reduced motion holds all animations at t=0. Allow proximity and pose
     // to settle after a flight, then stop submitting duplicate GPU work.
-    if (idle && !aim && (tm - last < (paused ? 1 / 18 : 1 / 36) || (still.matches && tm - idleSince > 0.3)))
+    if (
+      idle &&
+      !aim &&
+      (tm - last < (paused ? 1 / 18 : 1 / 36) || (still.matches && (!follow || tm - idleSince > 0.3)))
+    )
       return;
     const elapsed = tm - last;
     last = tm;
     const hold = paused || !!sequence;
-    const active = localWeather?.active;
-    const changing = localWeather?.tick(elapsed, hold, still.matches);
-    if (changing && active !== localWeather.active) events.weatherChanged();
+    if (localWeather) events.advanceWeather(localWeather.id);
+    const changing = localWeather && weatherAmount !== localWeather.amount;
+    if (changing) {
+      if (weatherAmount > 0.15 !== localWeather.active) events.weatherChanged();
+      weatherAmount = localWeather.amount;
+    }
     const moved = clock?.tick(elapsed, hold, still.matches);
     if (moved || changing) {
       solar = clock.light;

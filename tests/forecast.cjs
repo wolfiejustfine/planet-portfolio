@@ -97,6 +97,7 @@ const names = {
     assert.equal((await state()).mode, 'event');
     await p.waitForTimeout(220);
     await tick(500);
+    await click('#journal');
     await click('#inspect');
     await tick(3200);
     assert.equal((await state()).opacity, 0);
@@ -113,8 +114,9 @@ const names = {
     await tick(200);
     for (const [id, name] of Object.entries(names).slice(1)) {
       await visit(id);
-      assert.deepEqual(await state(), { name: 'Ясно', mode: 'auto', opacity: 0 });
-      await tick(31500);
+      assert.equal((await state()).mode, 'auto');
+      // Planetary cycles have been running since boot, including during flight.
+      for (let i = 0; i < 20 && (await state()).name !== name; i++) await tick(5000);
       assert.equal((await state()).name, name);
       assert((await state()).opacity > 0);
       await click('#timeButton');
@@ -133,8 +135,9 @@ const names = {
       console.log(id, name, 'OK');
     }
     await visit('home');
-    assert.deepEqual(await state(), { name: 'Дождь', mode: 'event', opacity: 0.93 });
+    assert.equal((await state()).mode, 'auto');
     assert.equal(await saved(), profile);
+    await key('g');
     await key('g');
     await key('g');
     await tick(2000);

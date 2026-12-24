@@ -1,4 +1,6 @@
 import { forecast } from './climate.js';
+import { weatherSystem } from './skywatch.js';
+import { journal } from './logbook.js';
 import { daySeconds, planetClock, presets, phaseAt } from './daylight.js';
 import { nextAction, goals, prizes, built, complete, loadCourse, portable, validLink } from './course.js';
 import { levelsFor, describe, mastery, catalogue } from './evolution.js';
@@ -153,6 +155,7 @@ function profile() {
   engine?.signName(name());
   document.fonts.ready.then(() => engine?.signName(name()));
   if ($('#personal')) $('#modalName').textContent = data.planet || 'Моя планета';
+  $('#planetBadge').src = natureMaps[guest ? current : 'home'];
   $('#profile b').textContent = guest ? guest.title : data.planet || 'Моя планета';
   preview(data);
 }
@@ -206,14 +209,36 @@ function proximity(n) {
 // Time is local to the current session, even on a guest planet or in preview.
 // Only the explicit day/night preference belongs in the portable profile.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const clocks = new WeakMap(),
-  forecasts = new WeakMap();
+const clocks = new WeakMap();
+const skies = weatherSystem({
+  still: reduced.matches,
+  load: () => storage.weatherKey && localStorage.getItem(storage.weatherKey),
+  store: (text) => storage.weatherKey && localStorage.setItem(storage.weatherKey, text),
+});
+addEventListener('pagehide', skies.save);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) skies.save();
+  else if (localWeather && !tour) {
+    skies.read(localWeather.id);
+    syncWeather();
+    applyTime();
+  }
+});
 const weatherChoices = $$('[data-weather]');
 let localWeather;
 function syncWeather() {
   const { climate, mode, active } = localWeather;
   const reducedAuto = reduced.matches && mode === 'auto';
   const condition = active ? climate.name : 'Ясно';
+  const symbol = active
+    ? climate.icon
+    : { sunrise: 'sunrise', day: 'sun', sunset: 'sunset', night: 'moon' }[timeButton.dataset.phase] || 'sun';
+  if ($('#skySymbol').dataset.icon !== symbol) {
+    $('#skySymbol').dataset.icon = symbol;
+    $('#skySymbol').innerHTML = icon(symbol);
+  }
+  $('#hudWeather').textContent = condition;
+  timeButton.dataset.wet = String(active);
   $('#condition').textContent = reducedAuto ? 'Автосмена на паузе' : condition;
   timeButton.title = 'Время и погода · ' + condition + ' (G)';
   for (const button of weatherChoices) {
@@ -222,6 +247,7 @@ function syncWeather() {
   $('[data-weather="auto"]').disabled = reduced.matches;
 }
 function chooseWeather(mode) {
+  skies.read(localWeather.id);
   localWeather.choose(mode, reduced.matches);
   syncWeather();
   engine.setClock(clock, localWeather);
@@ -253,6 +279,7 @@ function syncTime(force = false) {
   if (force || phase !== lastPhase) {
     lastPhase = phase;
     timeButton.dataset.phase = phase;
+    syncWeather();
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.hour === phase));
   }
   if (force) {
@@ -264,9 +291,9 @@ function syncTime(force = false) {
       ? 'Включено уменьшение движения'
       : 'Сутки за ' + daySeconds / 60 + ' минуты';
   }
+  const label = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+  $('#hudTime').textContent = label;
   if (!timePanel.hidden) {
-    const label =
-      String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
     $('#clockTime').textContent = label;
     slider.value = minute;
     slider.setAttribute('aria-valuetext', label);
@@ -283,12 +310,10 @@ function selectClock() {
     clocks.set(world, planetClock(start, !!engine && !tour));
   }
   clock = clocks.get(world);
-  if (!forecasts.has(world)) {
-    const local = forecast(guest ? current : 'home');
-    if (tour) local.choose('clear', true);
-    forecasts.set(world, local);
-  }
-  localWeather = forecasts.get(world);
+  if (tour) {
+    localWeather = forecast('home');
+    localWeather.choose('clear', true);
+  } else localWeather = skies.read(guest ? current : 'home');
   const { name, icon: symbol } = localWeather.climate;
   $('#phenomenon').innerHTML = icon(symbol) + name;
   syncWeather();
@@ -356,6 +381,7 @@ try {
     mode: updateMode,
     timeChanged: syncTime,
     weatherChanged: syncWeather,
+    advanceWeather: (id) => !tour && skies.advance(id),
     star(visible) {
       $('#launch').hidden = !visible;
       if (visible) hint('');
@@ -367,6 +393,10 @@ try {
     profile: data,
     levels: displayed(),
     insets,
+    hudBounds: () =>
+      ['#profile', '#weatherStrip', '#journeys', '#sound', '#progress', '#modes', '#zoom']
+        .map((selector) => $(selector).getBoundingClientRect())
+        .filter((box) => box.width && box.height),
     prizeHeight: () => modal.offsetHeight + innerHeight * 0.05,
     theme: themeOf(data),
     empty: natural(),
@@ -517,6 +547,7 @@ slider.oninput = () => {
   applyTime();
 };
 reduced.addEventListener('change', () => {
+  skies.reduce(reduced.matches);
   applyTime();
   syncWeather();
 });
@@ -587,7 +618,7 @@ $('#hud').addEventListener(
   },
   true,
 );
-$('#all').onclick = () => (guest ? describeLand() : gallery());
+$('#all').onclick = gallery;
 $('#help').onclick = help;
 $('#enter').onclick = () => {
   if (engine?.near >= 0) openSite(engine.near);
@@ -647,6 +678,14 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
+  if (log.visible) {
+    if (e.code === 'KeyJ' && !e.repeat) log.close();
+    return;
+  }
+  if (!tour && e.code === 'KeyJ' && !e.repeat) {
+    log.open();
+    return;
+  }
   if (tour) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -881,6 +920,10 @@ function help() {
   leave();
   const tips = [
     [
+      'Бортовой журнал',
+      'Открой фиолетовую книгу или нажми J. Здесь видна погода на всех семи планетах и состояние поверхности. Выбери строчку с ракетой, чтобы взять курс на эту планету.',
+    ],
+    [
       'Повернуть камеру',
       'Зажми правую кнопку мыши и потяни. На экране проведи пальцем. Для масштаба используй колесо, щипок или кнопки + и −.',
     ],
@@ -919,7 +962,7 @@ function help() {
   tips.push([
     'Путешествовать',
     (engine && !reduced.matches
-      ? 'На светящейся звезде нажми E или «Путешествовать». Из любой точки нажми «Вселенная» или U. Управляй ракетой стрелками или веди пальцем по стеклу. W и S меняют тягу, пробел ускоряет. V меняет камеру. Нажми на планету или выбери её в списке «Планеты». Вблизи можно облететь планету или сесть. Клавиша H в полёте задаёт курс домой. '
+      ? 'На светящейся звезде нажми E или «Вызвать ракету». Из любой точки нажми «Вселенная» или U. Управляй ракетой стрелками или веди пальцем по стеклу. W и S меняют тягу, пробел ускоряет. V меняет камеру. Нажми на планету или выбери её в списке «Планеты». Вблизи можно облететь планету или сесть. Клавиша H в полёте задаёт курс домой. '
       : 'Открой «Вселенную» или нажми U. Выбери планету и нажми «Высадиться». ') +
       'Чтобы продолжить с прежнего места, нажми «Домой» или H.',
   ]);
@@ -1163,6 +1206,24 @@ let current = 'home',
   transit = null;
 const prefix = (key = current) => (key === 'home' ? '' : 'visit/' + key);
 const pathFor = (tail = '', key = current) => [prefix(key), tail].filter(Boolean).join('/');
+const log = journal({
+  owner,
+  skies,
+  here: () => current,
+  press: audio.button,
+  refresh: syncWeather,
+  travel: (id) => navigate('universe/' + id, true, current, 'launch'),
+  lock: (open) => {
+    if (open) {
+      release();
+      showTime(false);
+      toggleMixer(false);
+      hint('');
+    }
+    engine?.pause(open);
+    audio.outside(!open);
+  },
+});
 const steering = helm({ owner, palettes, destinations });
 const atlas = createAtlas({
   owner,
@@ -1208,6 +1269,7 @@ $('#launch').onclick = () => {
 };
 
 function switchPlanet(key, animate) {
+  skies.leave(current);
   const previous = sessions.get(current);
   previous.position = engine?.bookmark();
   previous.buildings = showBuildings;
@@ -1232,8 +1294,7 @@ function switchPlanet(key, animate) {
   document.body.dataset.planet = key;
 
   $('#goHome').hidden = !guest;
-  $('#all').hidden = !!guest;
-  $('#all').setAttribute('aria-label', 'Все работы');
+  $('#all span').textContent = guest ? 'Примеры' : 'Все работы';
   $('#growthActions').hidden = !!guest;
   $('#profile').setAttribute('aria-label', guest ? guest.title + ' · О планете' : 'Открыть профиль автора');
   labels.forEach((b, i) => b.setAttribute('aria-label', sites[i][0] + ' · ' + titleOf(i)));
@@ -1242,6 +1303,7 @@ function switchPlanet(key, animate) {
   selectClock();
   save();
   engine?.arrive(session.position, animate);
+  skies.save();
 }
 // At most one scene owns input. History may interrupt a launch, crossing or landing.
 function flightPhase(phase, start, finish) {
@@ -1264,6 +1326,8 @@ function flightPhase(phase, start, finish) {
   const cleanup = start(() => end(false), scene.skip);
 }
 function flyBetweenWorlds(selected) {
+  skies.leave(current);
+  syncWeather();
   let target = selected;
   flightPhase(
     'orbit',
@@ -1315,6 +1379,7 @@ reduced.addEventListener('change', () => {
   if (reduced.matches) transit?.skip();
 });
 function route(allowFlight = true, action) {
+  log.close();
   if (tour) {
     setPath('', false);
     return;
@@ -1463,7 +1528,7 @@ function exitInspection(back = true) {
       ? biomes[natural()].kind + ' · Уровень 0 · Без построек'
       : 'Планета 3D · Построено ' + amount() + ' из 6',
   );
-  $('#inspect').focus({ preventScroll: true });
+  $('#journal').focus({ preventScroll: true });
   if (back && history.state?.inspection) history.back();
 }
 addEventListener('popstate', () => {

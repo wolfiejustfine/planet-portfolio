@@ -1,5 +1,5 @@
 // Time at full precipitation to cover the surface, then time to clear it.
-// Kept inside a planet's forecast, alongside its paused local time.
+// Kept inside a planet's forecast, alongside its local weather time.
 const durations = {
   home: [10, 48],
   aurora: [14, 108],
