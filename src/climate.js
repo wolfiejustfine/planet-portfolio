@@ -1,3 +1,5 @@
+import { deposits } from './deposits.js';
+
 // A forecast belongs to one open planet. The sun can be paused or moved
 // without interrupting a shower. No wall-clock callbacks survive takeoff.
 export const climates = {
@@ -11,27 +13,55 @@ export const climates = {
 };
 
 export function forecast(id, random = Math.random) {
+  const surface = deposits(id);
   let remaining = 14 + random() * 8;
   let event = false,
     fade = null;
 
   function transition(target, seconds) {
-    fade = { from: local.amount, target, seconds, elapsed: 0 };
+    const from = local.amount;
+    // At this point precipitation starts exceeding runoff, or vice versa.
+    // Split here so a long frame cannot borrow water from an empty pool.
+    const u = (surface.balance - from) / (target - from);
+    const turn = u > 0 && u < 1 ? 0.5 - Math.sin(Math.asin(1 - 2 * u) / 3) : 0;
+    fade = { from, target, seconds, turn, elapsed: 0 };
   }
-  function advance(seconds) {
-    if (!fade) return;
-    fade.elapsed += seconds;
-    const t = Math.min(1, fade.elapsed / fade.seconds);
-    local.amount = fade.from + (fade.target - fade.from) * t * t * (3 - 2 * t);
-    if (t === 1) {
-      local.amount = fade.target;
-      fade = null;
+  // The antiderivative of smoothstep gives the precipitation that actually
+  // reached the surface, including when a frame spans an entire transition.
+  const integral = (t) => t * t * t * (1 - 0.5 * t);
+  function depositInterval(start, end) {
+    const dt = (end - start) * fade.seconds;
+    const rain =
+      fade.from * dt + (fade.target - fade.from) * fade.seconds * (integral(end) - integral(start));
+    surface.collect(dt, rain);
+  }
+  function advance(seconds, collect = true) {
+    if (fade) {
+      const dt = Math.min(seconds, fade.seconds - fade.elapsed);
+      const start = fade.elapsed / fade.seconds;
+      fade.elapsed += dt;
+      seconds -= dt;
+      const t = fade.elapsed / fade.seconds;
+      const span = fade.target - fade.from;
+      if (collect) {
+        if (start < fade.turn && t > fade.turn) {
+          depositInterval(start, fade.turn);
+          depositInterval(fade.turn, t);
+        } else depositInterval(start, t);
+      }
+      local.amount = fade.from + span * t * t * (3 - 2 * t);
+      if (t >= 1) {
+        local.amount = fade.target;
+        fade = null;
+      }
     }
+    if (collect && seconds > 0) surface.collect(seconds, local.amount * seconds);
   }
 
   const local = {
     id,
     climate: climates[id],
+    surface,
     time: 0,
     amount: 0,
     mode: 'auto',
@@ -46,13 +76,19 @@ export function forecast(id, random = Math.random) {
       if (mode === this.mode) return;
       this.mode = mode;
       transition(mode === 'auto' ? Number(event) : Number(mode === 'event'), 1.65);
-      if (instant) advance(2);
+      if (instant) {
+        advance(2, false);
+        if (mode === 'event') surface.preview();
+      }
     },
     tick(seconds, hold = false, still = false) {
       const before = this.amount;
       if (hold) return false;
       if (still) {
-        if (fade && this.mode !== 'auto') advance(2);
+        if (fade && this.mode !== 'auto') {
+          advance(2, false);
+          if (this.mode === 'event') surface.preview();
+        }
         return this.amount !== before;
       }
       this.time += seconds;

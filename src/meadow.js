@@ -1,5 +1,6 @@
 import { landLight } from './weather.js';
 import * as T from 'three';
+import { pools } from './surface.js';
 import { R, smooth } from './terrain.js';
 import { dice } from './paint.js';
 
@@ -153,6 +154,9 @@ function template(flowers) {
 export function meadowSeeds(geo, id, compact, blocked) {
   const pos = geo.attributes.position,
     indices = geo.index.array;
+  const retention = id === 'home' && geo.attributes.storage;
+  const basins = [],
+    flowerBeds = [];
   const rng = dice(57831),
     blades = [],
     blooms = [];
@@ -201,6 +205,14 @@ export function meadowSeeds(geo, id, compact, blocked) {
       const angle = rng() * tau;
       const height = (id === 'magma' ? 0.23 : id === 'aurora' ? 0.22 : 0.34) * size;
       const width = (compact ? 1.17 : 1) * (0.72 + 0.28 * size);
+      // Same barycentric sample as the root, so a blade in a filling
+      // depression folds away as the water reaches it.
+      const basin = retention
+        ? retention.getX(indices[i]) * (1 - u) +
+          retention.getX(indices[i + 1]) * u * (1 - v) +
+          retention.getX(indices[i + 2]) * u * v
+        : 0;
+      basins.push(basin);
       blades.push(p.x, p.y, p.z, height, cos(angle) * width, sin(angle) * width, tint, rng());
       if (
         !sparse &&
@@ -209,6 +221,7 @@ export function meadowSeeds(geo, id, compact, blocked) {
           (compact ? 0.16 : 0.119) *
             (0.31 + 0.69 * smooth(-0.52, 0.83, sin(y * 2.3 + x) + cos(2.8 * x - z * 1.2)))
       ) {
+        flowerBeds.push(basin);
         blooms.push(
           p.x,
           p.y,
@@ -222,11 +235,13 @@ export function meadowSeeds(geo, id, compact, blocked) {
       }
     }
   }
-  return { blades, blooms };
+  return { blades, blooms, basins, flowerBeds };
 }
 
 const declarations = `
 attribute vec4 origin;
+attribute float basin;
+uniform float waterLevel;
 attribute vec4 variation;
 attribute vec3 growth;
 uniform float windTime, detail, gustPower;
@@ -263,6 +278,8 @@ const bend = `
   float bloom=step(.5,growth.z);
   vec3 motion=wind*gustPower*mix(1.,.69,bloom)*flex+impulse*press*origin.w*t*.76;
   vec3 grassPoint=root+spread+motion+up*(height*(1.-.7*press-.14*sway*sway*t)-.038);
+  float flooded=smoothstep(-.095,.015,basin-mix(1.025,.529,sqrt(waterLevel)))*smoothstep(0.,.09,waterLevel);
+  grassPoint=mix(grassPoint,root-up*.07,flooded);
   // The last blades recede into the soil before the distant draw range changes.
   if(growth.z==0.){
     float extra=step(42.,float(gl_VertexID));
@@ -306,7 +323,7 @@ function fieldMaterial(uniforms) {
 
 // Group roots into fixed local cells. Only refresh the GPU instance stream
 // when a cell enters or leaves the view. Wind never rewrites those buffers.
-function instances(parent, material, data, flowers, compact, core) {
+function instances(parent, material, data, flowers, compact, core, basins) {
   const geo = template(flowers),
     bins = new Map(),
     tmp = new T.Vector3();
@@ -316,8 +333,9 @@ function instances(parent, material, data, flowers, compact, core) {
   mesh.frustumCulled = false;
   mesh.raycast = () => {};
   parent.add(mesh);
-  const buffer = new T.InstancedInterleavedBuffer(new Float32Array(data.length), 8);
+  const buffer = new T.InstancedInterleavedBuffer(new Float32Array((data.length / 8) * 9), 9);
   buffer.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('basin', new T.InterleavedBufferAttribute(buffer, 1, 8));
   geo.setAttribute('origin', new T.InterleavedBufferAttribute(buffer, 4, 0));
   geo.setAttribute('variation', new T.InterleavedBufferAttribute(buffer, 4, 4));
   for (let i = 0; i < data.length; i += 8) {
@@ -328,6 +346,7 @@ function instances(parent, material, data, flowers, compact, core) {
     bin.box.expandByPoint(tmp);
     bin.reach = max(bin.reach, tmp.length() + data[i + 3] * 1.3 + 0.16);
     for (let j = 0; j < 8; j++) bin.values.push(data[i + j]);
+    bin.values.push(basins[i / 8]);
   }
   const cells = Array.from(bins.values());
   for (const bin of cells) {
@@ -353,7 +372,7 @@ function instances(parent, material, data, flowers, compact, core) {
         buffer.array.set(bin.values, size);
         size += bin.values.length;
       }
-    geo.instanceCount = size / 8;
+    geo.instanceCount = size / 9;
     mesh.visible = size > 0;
     if (size) {
       buffer.clearUpdateRanges();
@@ -364,18 +383,19 @@ function instances(parent, material, data, flowers, compact, core) {
 }
 
 export function growMeadow(parent, ground, id, compact, blocked) {
-  const { blades, blooms } = meadowSeeds(ground, id, compact, blocked);
+  const { blades, blooms, basins, flowerBeds } = meadowSeeds(ground, id, compact, blocked);
   const uniforms = {
     detail: { value: 1 },
     windTime: { value: 0 },
+    waterLevel: pools,
     gradient: { value: [] },
     feet: { value: new T.Vector3() },
     behind: { value: new T.Vector3() },
   };
   const mat = landLight(fieldMaterial(uniforms));
   const core = blocked ? 9 : 9.96;
-  const update = [instances(parent, mat, blades, false, compact, core)];
-  if (blooms.length) update.push(instances(parent, mat, blooms, true, compact, core));
+  const update = [instances(parent, mat, blades, false, compact, core, basins)];
+  if (blooms.length) update.push(instances(parent, mat, blooms, true, compact, core, flowerBeds));
   const frustum = new T.Frustum(),
     view = new T.Matrix4(),
     proj = new T.Matrix4(),

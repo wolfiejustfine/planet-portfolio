@@ -2,6 +2,7 @@ import rain from './rain.mp3';
 import breeze from './breeze.mp3';
 import { flightAudio } from './flightAudio.js';
 import sample from './garden.flac';
+import footing from './footing.flac';
 import theme from './meadow.mp3';
 import cues from './garden.json';
 import { bank, chart, deck } from './terrain.js';
@@ -13,7 +14,8 @@ const valid = v => [v?.music, v?.effects].every(n => Number.isInteger(n) && n >=
 // One context, two independent buses. These are listener preferences, so they
 // stay local to the device and never travel with a student's exported profile.
 export function sounds() {
-  let rainLevel, windLevel;
+  const steps = { snow: [0, .5], splash: [.5, .6] };
+  let rainLevel, windLevel, surfaces, home = true;
   // Each ambience decodes on first use and feeds the same outdoor effects
   // bus as the stream. Release the voice after the last drops have faded.
   function ambience(bytes) {
@@ -69,9 +71,9 @@ export function sounds() {
 
   function play(name, level, rate = 1, loop = false) {
     if (!buffer || (!loop && (!levels.effects || document.hidden || !outside))) return;
-    const [start, length] = cues[name];
+    const [start, length] = steps[name] || cues[name];
     const voice = ctx.createBufferSource(), gain = ctx.createGain();
-    voice.buffer = buffer;
+    voice.buffer = steps[name] ? surfaces : buffer;
     gain.gain.value = level;
     voice.playbackRate.value = rate;
     voice.connect(gain).connect(effects);
@@ -102,6 +104,9 @@ export function sounds() {
         music.connect(master);
         master.connect(ctx.destination);
         mix();
+        ctx.decodeAudioData(footing.buffer.slice(0)).then(decoded => {
+          surfaces = decoded;
+        }).catch(err => console.warn('Не удалось загрузить шаги по снегу и воде', err));
         ctx.decodeAudioData(sample.buffer.slice(0)).then(decoded => {
           buffer = decoded;
           garden = play('grove', 0, 1, true);
@@ -153,23 +158,25 @@ export function sounds() {
   });
   let nextMix = 0;
   function environment(n, walk, dark, weather) {
+    home = weather?.id === 'home';
     if (!buffer || !levels.effects || inFlight || !outside || ctx.currentTime < nextMix) return;
     const now = ctx.currentTime;
     nextMix = now + 0.10;
     const distance = Math.max(0, bank(...chart(n)));
-    const water = Math.max(0, 1 - distance / 3.2);
+    const water = home ? Math.max(0, 1 - distance / 3.2) : 0;
     const strength = weather?.amount > .005 ? weather.amount : 0;
     const gain = strength * (.3 + .7 * walk);
     rainLevel(weather?.id === 'home' ? .34 * gain : 0);
     const gust = weather?.climate.gust ?? 0;
     windLevel(gain * gust * .54, .77 + .46 * gust);
     stream.setTargetAtTime(0.13 * water * walk, now, 0.23);
-    garden.setTargetAtTime((0.015 + 0.039 * walk) * (1 - 0.62 * dark) * (1 - .7 * strength), now, 0.32);
-    if (walk < 0.9 || dark > 0.4 || strength > .23) return;
+    const gardenWorld = home || ['amber', 'fantasy', 'ocean'].includes(weather?.id);
+    garden.setTargetAtTime(gardenWorld ? (0.015 + 0.039 * walk) * (1 - 0.62 * dark) * (1 - .7 * strength) : 0, now, 0.32);
+    if (!gardenWorld || walk < 0.9 || dark > 0.4 || strength > .23) return;
     if (now >= nextBird) {
       play('bird', 0.16, 0.88 + 0.23 * Math.random());
       nextBird = now + 9 + Math.random() * 12;
-    } else if (now >= nextDog && nextBird - now > 2) {
+    } else if (home && now >= nextDog && nextBird - now > 2) {
       play('dog', 0.082, 0.94 + 0.1 * Math.random());
       nextDog = now + 32 + Math.random() * 18;
     }
@@ -210,8 +217,13 @@ export function sounds() {
     door: () => play('drop', 0.14),
     jump: () => play('leap', 0.23, 1.32),
     land: () => play('land', 0.33, 0.83),
-    step(n, weight, running) {
-      const wood = Number.isFinite(deck(...chart(n)));
+    step(n, weight, running, contact) {
+      if (surfaces && contact) {
+        const rate = (contact === 'splash' ? .84 : .94) + .13 * Math.random() + .07 * running;
+        play(contact, (contact === 'snow' ? .27 : .26) * weight, rate);
+        return;
+      }
+      const wood = home && Number.isFinite(deck(...chart(n)));
       const min = wood ? 5 : 0, count = wood ? 3 : 5;
       let i = min + Math.floor(Math.random() * count);
       if (i === lastStep) i = min + (i - min + 1) % count;

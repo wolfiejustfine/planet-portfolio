@@ -1,5 +1,6 @@
 import { sunlight } from './daylight.js';
 import { surfaceLight } from './lighting.js';
+import { surfaceFrame, driftHeight } from './surface.js';
 import { precipitation } from './precipitation.js';
 import { weatherTime } from './weather.js';
 import { sunbeams } from './sunbeams.js';
@@ -18,7 +19,8 @@ import { signName } from './cottage.js';
 import * as T from 'three';
 import { PI, R, v, front, dir, group, glow, clearGeometryCache } from './shapes.js';
 import { traveller } from './traveller.js';
-import { gait, WALK, RUN, WALK_SCALE } from './gait.js';
+import { footfall } from './tracks.js';
+import { gait, WALK, RUN, WALK_SCALE, stanceDuration } from './gait.js';
 import { jumpMotion } from './jump.js';
 import { silhouette } from './silhouette.js';
 import { places, turf, waterMat, makeWorld } from './world.js';
@@ -92,7 +94,13 @@ export function init(canvas, labels, events) {
   let nav = cityNav,
     wild,
     skyDetails;
-  const floor = (n) => (wild ? wild.region.sample(n) : townFloor(n));
+  const groundLevel = (n) => (wild ? wild.region.sample(n) : townFloor(n));
+  const floor = (n) => {
+    const h = groundLevel(n);
+    return wild?.region.id === 'aurora' && localWeather?.id === 'aurora'
+      ? h + driftHeight(n, h) * localWeather.surface.depth
+      : h;
+  };
   const showers = precipitation(world, compactGPU);
   function landscape(id, palette = 0) {
     if (wild && wild.region.id === id && wild.region.palette === palette) return;
@@ -123,7 +131,7 @@ export function init(canvas, labels, events) {
       lawn.tint(meadowTheme('home', palette));
       grass = lawn;
     }
-    showers.reset(id || 'home', floor);
+    showers.reset(id || 'home', groundLevel);
     labels.forEach((label) => {
       label.hidden = !!id;
       label.classList.remove('hot');
@@ -617,6 +625,22 @@ export function init(canvas, labels, events) {
     },
     { passive: false },
   );
+  function plantedLeg() {
+    // At a run, contact follows the short aerial phase of the stride.
+    return Math.floor(stride.phase / PI + 2 - (1 - stanceDuration(stride.run)) * 0.5) % 2;
+  }
+  function stampBoot(n, side, reach) {
+    return footfall(
+      localWeather,
+      n,
+      actor,
+      heading,
+      side,
+      reach,
+      groundLevel,
+      (wild?.earth ?? terrain).geometry,
+    );
+  }
   function movement(dt) {
     const has = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     let x = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft') + stick[0],
@@ -664,13 +688,20 @@ export function init(canvas, labels, events) {
         normal.copy(next);
       }
     }
-    const leg = Math.floor(stride.phase / PI);
+    const supportLeg = plantedLeg();
     stride.advance(travelled, dt);
     if (jump.active) {
+      const airborne = jump.height > 0;
       jump.tick(dt, floor(normal), audio);
+      if (airborne && !jump.height) {
+        const left = stampBoot(normal, -1, 0.035),
+          right = stampBoot(normal, 1, 0.035);
+        if (left || right) audio.step(normal, 1, 0, left || right);
+      }
       if (!jump.active) need = true;
-    } else if (leg !== Math.floor(stride.phase / PI) && travelled > 0.001) {
-      audio.step(normal, stride.weight, stride.run);
+    } else if (travelled > 0.001 && supportLeg !== plantedLeg()) {
+      const touch = stampBoot(normal, plantedLeg() === 0 ? 1 : -1, 0.04 + 0.19 * stride.weight);
+      audio.step(normal, stride.weight, stride.run, touch);
     }
     view.copy(actor);
     if (wild) {
@@ -1234,6 +1265,7 @@ export function init(canvas, labels, events) {
     const haze = cover * modeMix;
     scene.fog.near -= 2.45 * haze;
     scene.fog.far -= 3.36 * haze;
+    surfaceFrame(localWeather, solar, still.matches, player.visible && !sequence ? player.position : null);
     showers.tick(localWeather, solar.dark, modeMix, dock.orbit);
     weatherTime(still.matches ? 0 : tm, solar.dark, solar.dusk + 0.5 * solar.dawn, localWeather);
     grass.tick(
@@ -1245,6 +1277,10 @@ export function init(canvas, labels, events) {
     if (wild) {
       const t = still.matches ? 0 : tm;
       wild.tick(t, localWeather?.amount ?? 0);
+      if (localWeather) {
+        wild.tracks?.tick(localWeather, solar.dark);
+        wild.litter?.tick(localWeather, solar.dark);
+      }
       skyDetails.tick(t);
     } else {
       effects.tick(tm, modeMix > 0.2, still.matches);

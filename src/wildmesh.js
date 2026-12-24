@@ -1,3 +1,6 @@
+import { restingLayer } from './precipitation.js';
+import { snowTracks } from './tracks.js';
+import { coatTerrain } from './surface.js';
 import { landLight, lightBatches } from './weather.js';
 import * as T from 'three';
 import { R, tau, PI, v, group, ball, cyl, hoop, star, rod, bake, special, north } from './shapes.js';
@@ -24,6 +27,7 @@ function landform(region, near) {
   const shade = soilTints(region);
   const grid = near ? 256 : 112;
   const geo = new T.SphereGeometry(R, grid, grid * 0.625);
+  const shore = near && id === 'ocean' ? new Float32Array(geo.attributes.position.count) : null;
   const a = geo.attributes.position,
     colors = [],
     water = [],
@@ -41,6 +45,7 @@ function landform(region, near) {
   for (let i = 0; i < a.count; i++) {
     n.fromBufferAttribute(a, i).normalize();
     const h = sample(n);
+    if (shore) shore[i] = h;
     const texture = 0.06 * sin(n.x * 73 + n.y * 36) * sin(n.z * 96) + 0.026 * sin(n.z * 158 + n.x * 89);
     const shelf = id === 'ocean' ? 0.11 : id === 'home' ? 0.19 : 0.25;
     c.copy(stops[0])
@@ -89,7 +94,7 @@ function landform(region, near) {
   };
   const sea = new T.Mesh(seaGeo, mat);
   sea.receiveShadow = !heat;
-  return { earth, sea, clock };
+  return { earth, sea, clock, shore };
 }
 function stand(parent, p) {
   const g = group(parent);
@@ -449,8 +454,10 @@ export function wildMesh(id, palette = 0, near = false) {
   const { bio } = region;
   const root = group(),
     scenery = group(root);
-  const { earth, sea, clock } = landform(region, near);
+  const { earth, sea, clock, shore } = landform(region, near);
   root.add(earth, sea);
+  const tracks = near && id === 'aurora' ? snowTracks(root, earth.geometry) : null;
+  const litter = near ? restingLayer(root, earth.geometry, id) : null;
   const grove = group(root),
     release = [];
   for (const p of [...region.landmarks, ...region.plants]) {
@@ -462,14 +469,16 @@ export function wildMesh(id, palette = 0, near = false) {
   if (near) {
     landLight(earth.material);
     if (sea.material.isMeshStandardMaterial) landLight(sea.material);
-    release.push(lightBatches(grove, true), lightBatches(scenery));
+    coatTerrain(shore ? sea : earth, id, shore);
+    const icy = id === 'aurora';
+    release.push(lightBatches(grove, true, icy), lightBatches(scenery, false, icy));
   }
   landingStar(root);
   if (near) {
     const stones = group(root);
     scatter(stones, region);
     bake(stones);
-    release.push(lightBatches(stones));
+    release.push(lightBatches(stones, false, id === 'aurora'));
     for (const obj of stones.children) obj.castShadow = false;
   }
   // Suspended motes, pollen and sparks. The source of a volcanic
@@ -533,6 +542,8 @@ export function wildMesh(id, palette = 0, near = false) {
     region,
     earth,
     sea,
+    tracks,
+    litter,
     tick(time, shower = 0) {
       clock.value = time;
       if (dust) {
@@ -555,6 +566,8 @@ export function wildMesh(id, palette = 0, near = false) {
       }
     },
     dispose() {
+      tracks?.dispose();
+      litter?.dispose();
       root.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
         if (o.isPoints) {

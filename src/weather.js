@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { powder } from './surface.js';
 import { bake } from './shapes.js';
 
 // The terrain, grass and baked scenery use the same local coordinates. Clouds
@@ -10,7 +11,7 @@ const breeze = { value: 0 },
   evening = { value: 0 };
 export function weatherTime(seconds, night, sunset, weather) {
   gustPower.value = 1 + (weather ? weather.amount * weather.climate.gust : 0);
-  wet.value = weather?.id === 'home' ? weather.amount : 0;
+  wet.value = weather?.id === 'home' ? Math.max(weather.amount, weather.surface.depth * 0.64) : 0;
   breeze.value = seconds;
   daylight.value = 1 - night;
   evening.value = sunset;
@@ -35,13 +36,31 @@ function wind(shader) {
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + bend);
 }
 
-export function landLight(material, swaying = false) {
+export function landLight(material, swaying = false, frosting = false) {
   const compile = material.onBeforeCompile,
     key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + (swaying ? '/grove' : '/soil');
+  material.customProgramCacheKey = () => key + (swaying ? '/grove' : '/soil') + (frosting ? '/frost' : '');
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     if (swaying) wind(shader);
+    if (frosting) {
+      shader.uniforms.powder = powder;
+      shader.vertexShader =
+        'varying float upward;\n' +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          'upward=dot(normalize(position),normal);\n#include <project_vertex>',
+        );
+      shader.fragmentShader =
+        'varying float upward;uniform float powder;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+         float frost=smoothstep(.88-.51*powder,1.-.20*powder,upward)*smoothstep(0.,.61,powder);
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.95,1.),.78*frost);
+        `,
+        );
+    }
     Object.assign(shader.uniforms, { breeze, daylight, evening, wet, gustPower });
     shader.vertexShader =
       'varying vec3 landPoint;\n' +
@@ -75,14 +94,14 @@ export function landLight(material, swaying = false) {
 
 // The original materials also appear on HUD and orbit models. Give only
 // ground-level batches their own shader, and deform the shadow pass identically.
-export function lightBatches(root, trees = false) {
+export function lightBatches(root, trees = false, frosting = false) {
   if (trees) bake(root, true);
   for (const mesh of root.children) {
     const m = mesh.material;
     if (!m?.isMeshStandardMaterial || m.transparent) continue;
     const copy = m.clone();
     copy.onBeforeCompile = m.onBeforeCompile;
-    mesh.material = landLight(copy, trees);
+    mesh.material = landLight(copy, trees, frosting);
     if (trees) {
       mesh.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
       mesh.customDepthMaterial.onBeforeCompile = wind;

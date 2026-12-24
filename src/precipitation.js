@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { R } from './terrain.js';
+import { powder } from './surface.js';
 import { dice } from './paint.js';
 
 // One reusable instanced mesh for every world. A particle starts or ends at
@@ -26,6 +27,7 @@ const vertexShader =
   common +
   `
 attribute vec4 landing, seed;
+uniform float powder;
 void main(){
   float density=power*mix(.17,1.,walk);
   float opacity=(1.-smoothstep(density*.63,density,seed.w))*smoothstep(0.,.26,power);
@@ -56,6 +58,7 @@ void main(){
   }
   opacity*=smoothstep(0.,.07,phase)*(1.-smoothstep(.84,1.,phase));
   vec3 root=landing.xyz+up*.032+offset;
+  if(kind==snow) root+=up*(.16*powder*(1.-level));
   vec4 eye=modelViewMatrix*vec4(root,1.);
   float depth=-eye.z;
   opacity*=smoothstep(1.,3.45,depth)*mix(.8,1.-.83*smoothstep(12.,22.,depth),walk);
@@ -164,6 +167,13 @@ void main(){
     color=mix(pearl,vec3(1.),min(1.,sparkle+.52*edge));
     alpha*=spot(r,.13)*min(1.,.11+edge*1.28+sparkle);
   }else if(kind==comet){
+    #ifdef SETTLED
+      float spike=spot(pow(abs(p.x),.56)+pow(abs(p.y),.56),.62);
+      float halo=spot(r,.98);
+      color=mix(vec3(.05,.96,1.),vec3(.99,.16,.86),style.x);
+      color=mix(color,vec3(1.),min(1.,spike*1.65));
+      alpha*=min(1.,spike*2.7+.66*halo+.43*spot(abs(r-.62)/.12,.96));
+    #else
     float tail=.5+.5*p.y;
     float x=abs(p.x);
     vec2 h=vec2(p.x,(p.y+.72)*4.);
@@ -172,6 +182,7 @@ void main(){
     color=mix(color,vec3(1.),min(1.,star*2.+.64*spot(x/.116,.6)));
     alpha*=min(1.,star*1.65+.43*spot(length(h),.87)
                +smoothstep(0.,.15,tail)*pow(1.-tail,1.43)*(1.3*spot(x/.28,.9)+.5*spot(x,.92)));
+    #endif
   }else{
     if(style.z>.39){
       float spark=spot(length(vec2(p.x*4.,p.y*2.)),.75);
@@ -198,6 +209,7 @@ export function precipitation(parent, compact) {
   geom.setAttribute('landing', landing);
   geom.setAttribute('seed', seed);
   const uniforms = {
+    powder,
     time: { value: 0 },
     kind: { value: 0 },
     power: { value: 0 },
@@ -245,6 +257,108 @@ export function precipitation(parent, compact) {
       uniforms.power.value = power;
       uniforms.night.value = dark;
       uniforms.walk.value = walk;
+    },
+  };
+}
+
+// Reuse the falling silhouettes in a thin layer on the real terrain. Plants
+// and rocks occlude it, and each patch has a different burial threshold.
+export function restingLayer(parent, ground, id) {
+  if (!['amber', 'fantasy', 'neon'].includes(id)) return null;
+  const kind = fields[id][0];
+  const random = dice(18093 + kind);
+  const { position, normal } = ground.attributes,
+    index = ground.index.array;
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3(),
+    n = new T.Vector3();
+  const anchors = [],
+    slopes = [],
+    seeds = [];
+  const samples = id === 'neon' ? 1810 : 10600;
+  function point(attr, j, u, v) {
+    return a
+      .fromBufferAttribute(attr, index[j])
+      .multiplyScalar(1 - u)
+      .addScaledVector(b.fromBufferAttribute(attr, index[j + 1]), u * (1 - v))
+      .addScaledVector(c.fromBufferAttribute(attr, index[j + 2]), u * v);
+  }
+  for (let i = 0; i < samples; i++) {
+    const j = Math.floor((random() * index.length) / 3) * 3;
+    const u = Math.sqrt(random()),
+      v = random();
+    point(position, j, u, v);
+    if (a.length() < R + 0.055 || Math.hypot(a.x, a.y, a.z - R) < 1.22) continue;
+    n.copy(a).normalize();
+    const x = a.x,
+      y = a.y,
+      z = a.z;
+    point(normal, j, u, v).normalize();
+    if (a.dot(n) < 0.81) continue;
+    // Keep uniform surface density where the sphere's meridians meet.
+    if (random() > Math.sqrt(1 - n.y * n.y)) continue;
+    anchors.push(x, y, z);
+    slopes.push(a.x, a.y, a.z);
+    const patch = Math.sin(2.7 * x - 2 * y + z) * Math.cos(1.7 * y - z);
+    seeds.push(random(), random(), random(), Math.min(0.96, Math.max(0, random() * 0.91 + 0.26 * patch)));
+  }
+  const geom = new T.InstancedBufferGeometry();
+  const quad = new T.PlaneGeometry(1, 1);
+  geom.setIndex(quad.index);
+  geom.setAttribute('position', quad.attributes.position);
+  geom.setAttribute('anchor', new T.InstancedBufferAttribute(new Float32Array(anchors), 3));
+  geom.setAttribute('slope', new T.InstancedBufferAttribute(new Float32Array(slopes), 3));
+  geom.setAttribute('seed', new T.InstancedBufferAttribute(new Float32Array(seeds), 4));
+  geom.instanceCount = seeds.length / 4;
+  const uniforms = { time: { value: 0 }, kind: { value: kind }, power: { value: 0 }, night: { value: 0 } };
+  const mat = new T.ShaderMaterial({
+    uniforms,
+    defines: { SETTLED: 1 },
+    transparent: true,
+    depthWrite: false,
+    fragmentShader,
+    vertexShader:
+      common +
+      `
+    attribute vec3 anchor,slope;
+    attribute vec4 seed;
+    void main(){
+      float t=smoothstep(seed.w,seed.w+.14,power);
+      if(t<.001){
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+      }
+      vec3 up=normalize(slope);
+      vec3 right=normalize(cross(up,abs(up.y)>.96?vec3(1.,0.,0.):vec3(0.,1.,0.)));
+      float angle=seed.x*38.;
+      float c=cos(angle),s=sin(angle);
+      p=position.xy*2.;
+      vec2 uv=mat2(c,s,-s,c)*p;
+      float size=(.61+.56*seed.y)*(kind==comet?.245:.166);
+      vec3 loc=anchor+(right*uv.x+cross(up,right)*uv.y)*size;
+      float lift=kind==comet?.043:.036+.073*seed.z+.016*p.x*p.x;
+      vec4 eye=modelViewMatrix*vec4(loc+lift*up,1.);
+      float pulse=kind==comet?.79+.21*sin(seed.y*78.+time*2.4):1.;
+      style=vec4(seed.xyz,t*pulse*(1.-smoothstep(13.,24.,-eye.z)*.81));
+      gl_Position=projectionMatrix*eye;
+    }
+    `,
+  });
+  const mesh = new T.Mesh(geom, mat);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.renderOrder = 3;
+  parent.add(mesh);
+  return {
+    tick(weather, night) {
+      mesh.visible = weather.surface.depth > 0.005;
+      uniforms.time.value = weather.time;
+      uniforms.power.value = weather.surface.depth;
+      uniforms.night.value = night;
+    },
+    dispose() {
+      mat.dispose();
     },
   };
 }

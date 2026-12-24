@@ -1,3 +1,4 @@
+import { coatTerrain } from './surface.js';
 import { landLight, lightBatches } from './weather.js';
 import { plot, ornament } from './plots.js';
 import { paintHouse } from './identity.js';
@@ -357,6 +358,7 @@ export function makeWorld(world, orientation = world) {
   lightBatches(garden);
   lightBatches(fixed);
   landLight(terrain.material);
+  coatTerrain(terrain, 'home');
   shadow.submit();
   const effects = lighting(world, sites, lamps);
   // Roots, plans and awards outlive their buildings. Detach retired geometry
