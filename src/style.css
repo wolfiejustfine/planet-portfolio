@@ -71,6 +71,7 @@ button:disabled {
 #hud,
 #labels,
 #specks,
+#overcast,
 .night,
 #cover {
   position: absolute;
@@ -1765,7 +1766,7 @@ blockquote {
   background: #ffffff80;
   backdrop-filter: none;
 }
-#timePanel:has(#clockSlider:active) :is(#times,#timeAuto) {
+#timePanel:has(#clockSlider:active) :is(#times,#timeAuto,#weatherPanel) {
   opacity: .24;
 }
 #clockSlider::-webkit-slider-runnable-track { height:13px; border-radius:20px; background:var(--hours); }
@@ -1800,7 +1801,7 @@ blockquote {
 #times [data-hour='day'] svg { color:#be6a02; fill:#ffce42; }
 #times [data-hour='sunset'] svg { color:#b64528; }
 #times [data-hour='night'] svg { color:#5f4ec4; }
-#times [aria-pressed='true'] {
+#times [aria-pressed='true'],#weatherChoices [aria-pressed='true'] {
   background:#fff;
   color:#5636c5;
   box-shadow:inset 0 0 0 2px #8063ff,0 3px 0 #5f45d422;
@@ -1842,4 +1843,60 @@ blockquote {
   #timePanel { top:calc(100% + 7px); padding:10px 15px; }
   #clockSlider { height:32px; margin:2px 0; }
   #timeAuto { padding-top:8px; }
+}
+
+#weatherPanel {
+  margin-top:12px;
+  padding-top:10px;
+  border-top:1px solid #d6dcf3;
+}
+.forecast {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:0 4px 7px;
+  font-size:17px;
+}
+#weatherTitle { font-weight:1000; }
+#condition {
+  font-size:13px;
+  color:#405989;
+}
+#weatherChoices {
+  display:grid;
+  grid-template-columns:1fr 1fr 1.75fr;
+  gap:5px;
+}
+#weatherChoices button {
+  min-height:40px;
+  font-size:14px;
+  gap:5px;
+  border-radius:14px;
+}
+#weatherChoices button[aria-pressed='false'] {
+  background:#e9eefb;
+  color:#374771;
+}
+#phenomenon svg { width:20px; height:20px; color:#287cbc; }
+[data-planet='magma'] #phenomenon svg,[data-planet='amber'] #phenomenon svg { color:#b24815; }
+[data-planet='neon'] #phenomenon svg,[data-planet='fantasy'] #phenomenon svg { color:#be3590; }
+@media (max-height:510px) and (min-width:540px) {
+  #timePanel {
+    width:min(558px,calc(100vw - 2 * var(--gutter)));
+    display:grid;
+    grid-template-columns:1fr 36%;
+    column-gap:14px;
+  }
+  #weatherPanel {
+    grid-area:1/2/5/3;
+    border-top:none;
+    border-left:1px solid #d6dcf3;
+    padding:4px 0 0 14px;
+    margin-top:0;
+  }
+  #weatherChoices { grid-template-columns:1fr; }
+  .forecast { margin-inline:0; flex-wrap:wrap; }
+}
+@media (max-height:510px) and (max-width:539px) {
+  #timePanel { top:calc(100% + 6px); max-height:calc(100dvh - 78px); overflow:auto; }
 }

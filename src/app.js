@@ -1,3 +1,4 @@
+import { forecast } from './climate.js';
 import { daySeconds, planetClock, presets, phaseAt } from './daylight.js';
 import { nextAction, goals, prizes, built, complete, loadCourse, portable, validLink } from './course.js';
 import { levelsFor, describe, mastery, catalogue } from './evolution.js';
@@ -205,7 +206,27 @@ function proximity(n) {
 // Time is local to the current session, even on a guest planet or in preview.
 // Only the explicit day/night preference belongs in the portable profile.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const clocks = new WeakMap();
+const clocks = new WeakMap(),
+  forecasts = new WeakMap();
+const weatherChoices = $$('[data-weather]');
+let localWeather;
+function syncWeather() {
+  const { climate, mode, active } = localWeather;
+  const reducedAuto = reduced.matches && mode === 'auto';
+  const condition = active ? climate.name : 'Ясно';
+  $('#condition').textContent = reducedAuto ? 'Автосмена на паузе' : condition;
+  timeButton.title = 'Время и погода · ' + condition + ' (G)';
+  for (const button of weatherChoices) {
+    button.setAttribute('aria-pressed', String(button.dataset.weather === mode));
+  }
+  $('[data-weather="auto"]').disabled = reduced.matches;
+}
+function chooseWeather(mode) {
+  localWeather.choose(mode, reduced.matches);
+  syncWeather();
+  engine.setClock(clock, localWeather);
+  showTime(false, !timePanel.hidden);
+}
 const timePanel = $('#timePanel'),
   timeButton = $('#timeButton'),
   timeAuto = $('#timeAuto'),
@@ -253,7 +274,7 @@ function syncTime(force = false) {
 }
 function applyTime() {
   syncTime(true);
-  engine?.setClock(clock);
+  engine?.setClock(clock, localWeather);
 }
 function selectClock() {
   const world = tour || data;
@@ -262,6 +283,15 @@ function selectClock() {
     clocks.set(world, planetClock(start, !!engine && !tour));
   }
   clock = clocks.get(world);
+  if (!forecasts.has(world)) {
+    const local = forecast(guest ? current : 'home');
+    if (tour) local.choose('clear', true);
+    forecasts.set(world, local);
+  }
+  localWeather = forecasts.get(world);
+  const { name, icon: symbol } = localWeather.climate;
+  $('#phenomenon').innerHTML = icon(symbol) + name;
+  syncWeather();
   applyTime();
   if (!engine) preview(data);
 }
@@ -325,6 +355,7 @@ try {
   engine = init($('#view'), labels, {
     mode: updateMode,
     timeChanged: syncTime,
+    weatherChanged: syncWeather,
     star(visible) {
       $('#launch').hidden = !visible;
       if (visible) hint('');
@@ -474,6 +505,7 @@ $('#night').onclick = toggleNight;
 timeButton.onclick = () => showTime(timePanel.hidden);
 $('#timeClose').onclick = () => showTime(false, true);
 timeAuto.onclick = toggleAuto;
+for (const button of weatherChoices) button.onclick = () => chooseWeather(button.dataset.weather);
 for (const choice of choices)
   choice.onclick = () => {
     chooseTime(choice.dataset.hour);
@@ -484,7 +516,10 @@ slider.oninput = () => {
   clock.seek(slider.valueAsNumber / 60, true);
   applyTime();
 };
-reduced.addEventListener('change', () => applyTime());
+reduced.addEventListener('change', () => {
+  applyTime();
+  syncWeather();
+});
 const soundButton = $('#sound'),
   mixer = $('#mixer');
 function toggleMixer(open) {
@@ -637,6 +672,19 @@ addEventListener('keydown', (e) => {
       frameTour('walk');
   }
   if (engine && (!e.target.matches('input,textarea,select,[contenteditable=true]') || e.target === slider)) {
+    if (e.code === 'KeyG' && !e.repeat) {
+      const mode = localWeather.mode;
+      chooseWeather(mode === 'event' ? 'clear' : mode === 'clear' && !reduced.matches ? 'auto' : 'event');
+      hint(
+        'Погода · ' +
+          (localWeather.mode === 'auto'
+            ? 'Авто'
+            : localWeather.mode === 'event'
+              ? localWeather.climate.name
+              : 'Ясно'),
+      );
+      return;
+    }
     if (['KeyB', 'KeyL', 'KeyC', 'KeyN'].includes(e.code)) {
       if (e.repeat) return;
       if (e.code === 'KeyC') toggleAuto();
@@ -847,6 +895,10 @@ function help() {
     [
       'Прыгнуть',
       'Нажми пробел или кнопку со стрелкой вверх рядом с масштабом. Чтобы разбежаться, удерживай Shift во время ходьбы.',
+    ],
+    [
+      'Время и погода',
+      'Нажми на часы. Попробуй сменить время ползунком и выбери погоду. На каждой планете своё явление. Клавиша G переключает его, ясное небо и режим «Авто».',
     ],
     [
       'Звук',

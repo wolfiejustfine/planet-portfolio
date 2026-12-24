@@ -6,7 +6,7 @@
 <title>Моя планета — интерактивное портфолио</title>
 <style>/*STYLE*/</style>
 </head><body>
-<div class="sky" aria-hidden="true"><div class="night"></div><div id="afterglow"></div><div id="firstLight"></div><div id="specks"></div></div>
+<div class="sky" aria-hidden="true"><div class="night"></div><div id="afterglow"></div><div id="firstLight"></div><div id="overcast"></div><div id="specks"></div></div>
 <main id="stage" aria-label="Интерактивная планета-портфолио">
  <canvas id="view" aria-label="3D-планета с шестью зданиями"></canvas>
  <div id="labels"></div>
@@ -36,9 +36,9 @@
   </div>
   <button id="mixMute"></button>
  </section>
- <button id="timeButton" class="glass round" title="Время суток" aria-label="Время суток" aria-controls="timePanel" aria-expanded="false" data-icon="clock"></button>
+ <button id="timeButton" class="glass round" title="Время и погода" aria-label="Время и погода" aria-controls="timePanel" aria-expanded="false" data-icon="clock"></button>
  <section id="timePanel" class="glass" hidden aria-labelledby="timeTitle">
-  <div class="mixHead"><strong id="timeTitle">Время суток</strong><time id="clockTime"></time><button id="timeClose" data-icon="close" aria-label="Закрыть выбор времени"></button></div>
+  <div class="mixHead"><strong id="timeTitle">Время суток</strong><time id="clockTime"></time><button id="timeClose" data-icon="close" aria-label="Закрыть настройки времени и погоды"></button></div>
   <input id="clockSlider" type="range" min="0" max="1439" step="1" value="360" aria-label="Время на планете">
   <div id="times" role="group" aria-label="Выбрать время суток">
    <button id="sunrise" data-hour="sunrise" data-icon="sunrise" title="Рассвет (B)" aria-keyshortcuts="B">Рассвет</button>
@@ -47,6 +47,14 @@
    <button data-hour="night" data-icon="moon">Ночь</button>
   </div>
   <button id="timeAuto" role="switch" aria-checked="true" aria-keyshortcuts="C" title="Автосмена (C)"><span>Автосмена<small id="cycleLength"></small></span><i aria-hidden="true"></i></button>
+  <div id="weatherPanel" role="group" aria-labelledby="weatherTitle">
+   <div class="forecast"><strong id="weatherTitle">Погода</strong><span id="condition"></span></div>
+   <div id="weatherChoices">
+    <button data-weather="auto">Авто</button>
+    <button data-weather="clear">Ясно</button>
+    <button data-weather="event" id="phenomenon"></button>
+   </div>
+  </div>
  </section>
  <button id="night" class="glass round" title="Включить ночь" aria-label="Включить ночь" data-icon="moon"></button>
  <button id="help" class="glass round" title="Управление" aria-label="Управление" data-icon="help"></button>

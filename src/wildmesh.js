@@ -472,12 +472,12 @@ export function wildMesh(id, palette = 0, near = false) {
     release.push(lightBatches(stones));
     for (const obj of stones.children) obj.castShadow = false;
   }
-  // Suspended motes, pollen, snow and sparks. The source of a volcanic
+  // Suspended motes, pollen and sparks. The source of a volcanic
   // plume follows the same normal as its crater.
   const points = [];
   const rng = dice(bio.seed + 1);
-  if (near) {
-    const count = id === 'aurora' ? 590 : 225;
+  if (near && id !== 'aurora') {
+    const count = 225;
     for (let j = 0; j < count; j++) {
       const n = v(rng() - 0.5, rng() - 0.5, rng() - 0.32).normalize();
       const lift = 0.31 + 2.35 * rng();
@@ -514,11 +514,10 @@ export function wildMesh(id, palette = 0, near = false) {
   if (points.length) {
     const geom = new T.BufferGeometry();
     geom.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(points.length * 3), 3));
-    const tint =
-      id === 'aurora' ? '#ffffff' : id === 'neon' ? '#51ffff' : id === 'fantasy' ? '#ffe391' : '#ffdc56';
+    const tint = id === 'neon' ? '#51ffff' : id === 'fantasy' ? '#ffe391' : '#ffdc56';
     const mat = new T.PointsMaterial({
       color: tint,
-      size: id === 'aurora' ? 0.095 : 0.142,
+      size: 0.142,
       map: softMap(),
       transparent: true,
       opacity: 0.94,
@@ -534,14 +533,15 @@ export function wildMesh(id, palette = 0, near = false) {
     region,
     earth,
     sea,
-    tick(time) {
+    tick(time, shower = 0) {
       clock.value = time;
       if (dust) {
+        dust.material.opacity = 0.94 * (1 - shower);
         const attr = dust.geometry.attributes.position;
         for (let j = 0; j < points.length; j++) {
           const { p, k } = points[j],
             s = time * 0.58 + k;
-          const length = id === 'aurora' ? 1 - 0.11 * ((time * 0.21 + k) % 1) : 1 + 0.012 * sin(s * 2.63);
+          const length = 1 + 0.012 * sin(s * 2.63);
           attr.setXYZ(j, p.x * length + 0.21 * sin(s), p.y * length + 0.14 * cos(s * 1.1), p.z * length);
         }
         attr.needsUpdate = true;

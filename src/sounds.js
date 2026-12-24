@@ -1,3 +1,5 @@
+import rain from './rain.mp3';
+import breeze from './breeze.mp3';
 import { flightAudio } from './flightAudio.js';
 import sample from './garden.flac';
 import theme from './meadow.mp3';
@@ -11,6 +13,48 @@ const valid = v => [v?.music, v?.effects].every(n => Number.isInteger(n) && n >=
 // One context, two independent buses. These are listener preferences, so they
 // stay local to the device and never travel with a student's exported profile.
 export function sounds() {
+  let rainLevel, windLevel;
+  // Each ambience decodes on first use and feeds the same outdoor effects
+  // bus as the stream. Release the voice after the last drops have faded.
+  function ambience(bytes) {
+    let decoding, clip, voice, gain, level = 0, rate = 1;
+    function update() {
+      if (!clip || (!level && !voice)) return;
+      const now = ctx.currentTime;
+      if (!voice) {
+        const node = ctx.createBufferSource(), channel = ctx.createGain();
+        node.buffer = clip;
+        node.loop = true;
+        channel.gain.value = 0;
+        node.connect(channel).connect(effects);
+        node.onended = () => { node.disconnect(); channel.disconnect(); };
+        // Enter the loop at the listener's current time. A new landscape
+        // shouldn't restart the same gust at the same instant.
+        node.playbackRate.value = rate;
+        node.start(now, now % clip.duration);
+        voice = node;
+        gain = channel.gain;
+      }
+      gain.setTargetAtTime(level, now, level ? .16 : .055);
+      if (!level) {
+        voice.stop(now + .42);
+        voice = null;
+      }
+    }
+    return (value, speed = 1) => {
+      if (value === level && speed === rate) return;
+      if (speed !== rate && voice) voice.playbackRate.setTargetAtTime(speed, ctx.currentTime, .14);
+      rate = speed;
+      if (value === level) return;
+      level = value;
+      if (!decoding) {
+        decoding = ctx.decodeAudioData(bytes.buffer.slice(0)).then(decoded => {
+          clip = decoded;
+          update();
+        }).catch(err => console.warn('Не удалось загрузить звук погоды', err));
+      } else update();
+    };
+  }
   let levels = { ...defaults }, restore = { ...defaults };
   try {
     const saved = JSON.parse(localStorage.getItem(settings));
@@ -48,6 +92,8 @@ export function sounds() {
       try {
         ctx = new AudioContext();
         ship = flightAudio(ctx);
+        rainLevel = ambience(rain);
+        windLevel = ambience(breeze);
         master = ctx.createGain();
         effects = ctx.createGain();
         music = ctx.createGain();
@@ -79,6 +125,11 @@ export function sounds() {
   function mix() {
     if (!master) return;
     const now = ctx.currentTime;
+    if (!levels.effects || inFlight) {
+      rainLevel(0);
+      windLevel(0);
+      nextMix = 0;
+    }
     ship.volume(document.hidden ? 0 : levels.effects / 100);
     effects.gain.setTargetAtTime(levels.effects / 100, now, 0.018);
     // Keep headroom for coincident footfalls and interface sounds.
@@ -101,15 +152,20 @@ export function sounds() {
     else wake();
   });
   let nextMix = 0;
-  function environment(n, walk, dark) {
+  function environment(n, walk, dark, weather) {
     if (!buffer || !levels.effects || inFlight || !outside || ctx.currentTime < nextMix) return;
     const now = ctx.currentTime;
     nextMix = now + 0.10;
     const distance = Math.max(0, bank(...chart(n)));
     const water = Math.max(0, 1 - distance / 3.2);
+    const strength = weather?.amount > .005 ? weather.amount : 0;
+    const gain = strength * (.3 + .7 * walk);
+    rainLevel(weather?.id === 'home' ? .34 * gain : 0);
+    const gust = weather?.climate.gust ?? 0;
+    windLevel(gain * gust * .54, .77 + .46 * gust);
     stream.setTargetAtTime(0.13 * water * walk, now, 0.23);
-    garden.setTargetAtTime((0.015 + 0.039 * walk) * (1 - 0.62 * dark), now, 0.32);
-    if (walk < 0.9 || dark > 0.4) return;
+    garden.setTargetAtTime((0.015 + 0.039 * walk) * (1 - 0.62 * dark) * (1 - .7 * strength), now, 0.32);
+    if (walk < 0.9 || dark > 0.4 || strength > .23) return;
     if (now >= nextBird) {
       play('bird', 0.16, 0.88 + 0.23 * Math.random());
       nextBird = now + 9 + Math.random() * 12;

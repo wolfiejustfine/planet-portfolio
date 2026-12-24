@@ -229,7 +229,7 @@ const declarations = `
 attribute vec4 origin;
 attribute vec4 variation;
 attribute vec3 growth;
-uniform float windTime, detail;
+uniform float windTime, detail, gustPower;
 uniform vec3 gradient[6];
 uniform vec3 feet;
 uniform vec3 behind;
@@ -261,7 +261,7 @@ const bend = `
   float height=position.y*origin.w;
   float flex=t*t*origin.w;
   float bloom=step(.5,growth.z);
-  vec3 motion=wind*mix(1.,.69,bloom)*flex+impulse*press*origin.w*t*.76;
+  vec3 motion=wind*gustPower*mix(1.,.69,bloom)*flex+impulse*press*origin.w*t*.76;
   vec3 grassPoint=root+spread+motion+up*(height*(1.-.7*press-.14*sway*sway*t)-.038);
   // The last blades recede into the soil before the distant draw range changes.
   if(growth.z==0.){

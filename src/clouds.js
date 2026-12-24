@@ -74,6 +74,9 @@ export function cloudBelt(scene, onLoad) {
     walk: { value: 0 },
     night: { value: 0 },
     golden: { value: 0 },
+    cloudTop: { value: new T.Color() },
+    cloudBase: { value: new T.Color() },
+    cover: { value: 0 },
     dawn: { value: 0 },
   };
   // Reconstruct rays around the true tangent cone in view space. The main camera's
@@ -87,7 +90,7 @@ export function cloudBelt(scene, onLoad) {
     vertexShader: `
    uniform vec3 axis, right, up;
    uniform mat4 lens;
-   uniform float edge, inverseDistance, walk;
+   uniform float edge, inverseDistance, walk, cover;
    uniform vec2 drift;
    varying vec2 tex;
    varying float distant;
@@ -95,7 +98,10 @@ export function cloudBelt(scene, onLoad) {
     tex=uv;
     distant=position.z;
     float angle=position.x+mix(drift.x,drift.y,distant);
-    float phi=edge+position.y*inverseDistance*mix(.81,1.,walk);
+    // Banks broaden and descend over the horizon before the shower.
+    angle+=(uv.x-.5)*.24*cover;
+    float altitude=position.y-cover*(.41+.84*distant);
+    float phi=edge+altitude*inverseDistance*mix(.81,1.,walk);
     vec3 outward=right*sin(angle)+up*cos(angle);
     vec3 ray=axis*cos(phi)+outward*sin(phi);
     vec4 clip=lens*vec4(ray,0.);
@@ -103,7 +109,8 @@ export function cloudBelt(scene, onLoad) {
    }`,
     fragmentShader: `
    uniform sampler2D cloud;
-   uniform float night, walk, golden, dawn;
+   uniform float night, walk, golden, dawn, cover;
+   uniform vec3 cloudTop, cloudBase;
    varying vec2 tex;
    varying float distant;
    void main(){
@@ -125,6 +132,8 @@ export function cloudBelt(scene, onLoad) {
     pearl=mix(pearl,vec3(1.,.84,.70),smoothstep(.58,.8,l));
     pearl=mix(pearl,vec3(1.,.98,.89),smoothstep(.82,.98,l));
     vec3 sky=day*(1.-night-golden-dawn)+dusk*night+warm*golden+pearl*dawn;
+    vec3 heavy=mix(cloudBase*.78,cloudTop,smoothstep(.22,.96,l));
+    sky=mix(sky,heavy*(1.-.53*night),cover);
     gl_FragColor=vec4(sky,opacity*(1.-.26*golden-.17*dawn));
    }`,
   });
@@ -134,7 +143,12 @@ export function cloudBelt(scene, onLoad) {
   banks.renderOrder = -2;
   scene.add(banks);
 
-  return (camera, rotation, time, walk, { dark, dawn, dusk }) => {
+  return (camera, rotation, time, walk, { dark, dawn, dusk }, climate, cover) => {
+    uniforms.cover.value = cover;
+    if (cover) {
+      uniforms.cloudTop.value.set(climate.mist).convertLinearToSRGB();
+      uniforms.cloudBase.value.set(climate.sky).convertLinearToSRGB();
+    }
     axis.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
     const distance = axis.length();
     axis.normalize();

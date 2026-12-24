@@ -103,7 +103,7 @@ export function makeSky(onLoad) {
     gold = new T.Color('#fffbd1'),
     moonSky = new T.Color('#6c70c9'),
     moonlight = new T.Color('#8597ff');
-  function frame(r, w, h, t, solar, view, rotation, walk, orbit = 0, wild = '') {
+  function frame(r, w, h, t, solar, view, rotation, walk, orbit = 0, wild = '', weather) {
     const { dark, dawn, dusk, east, height } = solar;
     const k = w / h;
     camera.left = -k;
@@ -114,7 +114,8 @@ export function makeSky(onLoad) {
     sun.intensity = 2.45 - 1.81 * dark;
     env.color.set('#fffaff').lerp(moonSky, dark);
     sun.color.set('#fff8e4').lerp(moonlight, dark);
-    clouds(view, rotation, t, walk, solar);
+    const cover = (weather?.cover ?? 0) * (1 - orbit);
+    clouds(view, rotation, t, walk, solar, weather?.climate, cover);
     const portrait = 1 - T.MathUtils.smoothstep(k, 0.64, 1.52);
     const side = east * (0.349 + 0.018 * east);
     // Raise the arc over the globe in overview. On narrow screens the horizon
@@ -127,13 +128,14 @@ export function makeSky(onLoad) {
     );
     sunUV.x = T.MathUtils.lerp(0.5 + side * (1.09 - 0.25 * portrait), sunUV.x, walk);
     sunUV.y = T.MathUtils.lerp(0.47 + 0.362 * height + 0.134 * portrait * (1 - 0.81 * height), sunUV.y, walk);
-    disk.material.opacity = solar.sun * (1 - orbit) * T.MathUtils.lerp(0.67 + 0.33 * (dawn + dusk), 1, walk);
+    disk.material.opacity =
+      solar.sun * (1 - cover) ** 2 * (1 - orbit) * T.MathUtils.lerp(0.67 + 0.33 * (dawn + dusk), 1, walk);
     disk.material.color.set('#fff4d8').lerp(gold, dusk).lerp(pearl, dawn);
     disk.visible = disk.material.opacity > 0.002;
     disk.position.set(k * (sunUV.x * 2 - 1), sunUV.y * 2 - 1, -15);
     const scale = Math.max(0.55, aspect) * (0.73 + 0.27 * walk);
     disk.scale.setScalar((0.62 + 0.23 * dusk + 0.2 * dawn) * scale);
-    lunar.material.opacity = solar.moon * walk * (1 - orbit);
+    lunar.material.opacity = solar.moon * (1 - cover) * walk * (1 - orbit);
     lunar.visible = lunar.material.opacity > 0.002;
     lunar.position.set(-0.535 * k, 0.64, -15);
     lunar.scale.setScalar(0.68 * scale);

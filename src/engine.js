@@ -1,5 +1,6 @@
 import { sunlight } from './daylight.js';
 import { surfaceLight } from './lighting.js';
+import { precipitation } from './precipitation.js';
 import { weatherTime } from './weather.js';
 import { sunbeams } from './sunbeams.js';
 import { makeShip, spaceport } from './rocket.js';
@@ -90,8 +91,9 @@ export function init(canvas, labels, events) {
   const cityNav = navigation(obstacles);
   let nav = cityNav,
     wild,
-    weather;
+    skyDetails;
   const floor = (n) => (wild ? wild.region.sample(n) : townFloor(n));
+  const showers = precipitation(world, compactGPU);
   function landscape(id, palette = 0) {
     if (wild && wild.region.id === id && wild.region.palette === palette) return;
     if (!id && !wild && lawn) {
@@ -100,18 +102,18 @@ export function init(canvas, labels, events) {
     }
     if (wild) {
       wild.root.removeFromParent();
-      weather.dispose();
+      skyDetails.dispose();
       grass.dispose();
       wild.dispose();
       wild = null;
-      weather = null;
+      skyDetails = null;
     }
     settlement.visible = !id;
     if (id) {
       wild = wildMesh(id, palette, true);
       grass = growMeadow(wild.root, wild.earth.geometry, id, compactGPU);
       grass.tint(meadowTheme(id, palette));
-      weather = landscapeSky(wild.root, id);
+      skyDetails = landscapeSky(wild.root, id);
       world.add(wild.root);
       nav = navigation(wild.region.obstacles, wild.region);
       setNear(-1);
@@ -121,6 +123,7 @@ export function init(canvas, labels, events) {
       lawn.tint(meadowTheme('home', palette));
       grass = lawn;
     }
+    showers.reset(id || 'home', floor);
     labels.forEach((label) => {
       label.hidden = !!id;
       label.classList.remove('hot');
@@ -345,11 +348,13 @@ export function init(canvas, labels, events) {
   const shafts = sunbeams(compactGPU);
   const illuminate = surfaceLight(scene, hemi, light, rim, fill, spot, glow, effects);
   let clock,
+    localWeather,
     lastWindShadow = 0;
-  function setClock(next) {
+  function setClock(next, forecast) {
     clock = next;
+    localWeather = forecast;
     solar = clock.light;
-    illuminate(solar, wild?.region.id);
+    illuminate(solar, wild?.region.id, localWeather);
     need = true;
   }
   let homeView = null,
@@ -748,7 +753,7 @@ export function init(canvas, labels, events) {
       ),
     );
     dock.idle(atStar, tm, camera);
-    audio.environment(n, modeMix, solar.dark);
+    audio.environment(n, modeMix, solar.dark, localWeather);
     boat.quaternion.copy(bob);
     boat.rotateZ(Math.cos(tm * 2.7) * 0.106);
 
@@ -1205,9 +1210,16 @@ export function init(canvas, labels, events) {
       return;
     const elapsed = tm - last;
     last = tm;
-    if (clock?.tick(elapsed, paused || !!sequence, still.matches)) {
+    const hold = paused || !!sequence;
+    const active = localWeather?.active;
+    const changing = localWeather?.tick(elapsed, hold, still.matches);
+    if (changing && active !== localWeather.active) events.weatherChanged();
+    const moved = clock?.tick(elapsed, hold, still.matches);
+    if (moved || changing) {
       solar = clock.light;
-      illuminate(solar, wild?.region.id);
+      illuminate(solar, wild?.region.id, localWeather);
+    }
+    if (moved) {
       events.timeChanged();
       if (!clock.changing && (!clock.auto || still.matches)) need = true;
     }
@@ -1218,7 +1230,12 @@ export function init(canvas, labels, events) {
       scene.fog.near = camera.position.distanceTo(tempCam) + 4.5;
       scene.fog.far = scene.fog.near + 17;
     } else pose(dt, tm);
-    weatherTime(still.matches ? 0 : tm, solar.dark, solar.dusk + 0.5 * solar.dawn);
+    const cover = localWeather?.cover ?? 0;
+    const haze = cover * modeMix;
+    scene.fog.near -= 2.45 * haze;
+    scene.fog.far -= 3.36 * haze;
+    showers.tick(localWeather, solar.dark, modeMix, dock.orbit);
+    weatherTime(still.matches ? 0 : tm, solar.dark, solar.dusk + 0.5 * solar.dawn, localWeather);
     grass.tick(
       still.matches ? 0 : tm,
       camera,
@@ -1227,8 +1244,8 @@ export function init(canvas, labels, events) {
     );
     if (wild) {
       const t = still.matches ? 0 : tm;
-      wild.tick(t);
-      weather.tick(t);
+      wild.tick(t, localWeather?.amount ?? 0);
+      skyDetails.tick(t);
     } else {
       effects.tick(tm, modeMix > 0.2, still.matches);
       season(still.matches ? 0 : tm, solar, camera, modeMix > 0.19);
@@ -1270,10 +1287,12 @@ export function init(canvas, labels, events) {
       sequence ? 1 : modeMix,
       dock.orbit,
       wild?.region.id,
+      localWeather,
     );
     r.clearDepth();
     r.render(scene, camera);
-    if (!sequence && solar.sun > 0) shafts(r, sunUV, solar, modeMix, still.matches ? 0 : tm);
+    if (!sequence && solar.sun > 0)
+      shafts(r, sunUV, solar, modeMix * (1 - cover) ** 2, still.matches ? 0 : tm);
     if (sequence) {
       const pilot = dock.pilot;
       audio.flight(pilot);
