@@ -542,6 +542,7 @@ export function wildMesh(id, palette = 0, near = false) {
     region,
     earth,
     sea,
+    scenery,
     tracks,
     litter,
     tick(time, shower = 0) {

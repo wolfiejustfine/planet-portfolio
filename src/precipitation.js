@@ -29,7 +29,11 @@ const vertexShader =
 attribute vec4 landing, seed;
 uniform float powder;
 void main(){
-  float density=power*mix(.17,1.,walk);
+  #ifdef FROM_SPACE
+    float density=power;
+  #else
+    float density=power*mix(.17,1.,walk);
+  #endif
   float opacity=(1.-smoothstep(density*.63,density,seed.w))*smoothstep(0.,.26,power);
   if(opacity<.001){
     gl_Position=vec4(2.,2.,2.,1.);
@@ -63,6 +67,9 @@ void main(){
   float depth=-eye.z;
   opacity*=smoothstep(1.,3.45,depth)*mix(.8,1.-.83*smoothstep(12.,22.,depth),walk);
   float scale=mix(1.63,1.,walk)*smoothstep(0.,3.3,depth);
+  #ifdef FROM_SPACE
+    scale*=kind==bubble?2.45:kind==snow?2.16:kind==rain?1.83:1.32;
+  #endif
   float size=(.49+.51*seed.y)*scale;
   vec2 q=position.xy*2.;
   p=q;
@@ -198,8 +205,8 @@ void main(){
 }
 `;
 
-export function precipitation(parent, compact) {
-  const capacity = Math.max(...Object.values(fields).map((field) => field[1]));
+export function precipitation(parent, compact, fromSpace = false) {
+  const capacity = fromSpace ? 1100 : Math.max(...Object.values(fields).map((field) => field[1]));
   const quad = new T.PlaneGeometry(1, 1);
   const geom = new T.InstancedBufferGeometry();
   geom.setIndex(quad.index);
@@ -209,7 +216,7 @@ export function precipitation(parent, compact) {
   geom.setAttribute('landing', landing);
   geom.setAttribute('seed', seed);
   const uniforms = {
-    powder,
+    powder: fromSpace ? { value: 0 } : powder,
     time: { value: 0 },
     kind: { value: 0 },
     power: { value: 0 },
@@ -219,6 +226,7 @@ export function precipitation(parent, compact) {
   };
   const material = new T.ShaderMaterial({
     uniforms,
+    defines: fromSpace ? { FROM_SPACE: 1 } : {},
     vertexShader,
     fragmentShader,
     transparent: true,
@@ -227,7 +235,8 @@ export function precipitation(parent, compact) {
   });
   material.forceSinglePass = true;
   const mesh = new T.Mesh(geom, material);
-  mesh.frustumCulled = false;
+  if (fromSpace) geom.boundingSphere = new T.Sphere(new T.Vector3(), 16);
+  mesh.frustumCulled = fromSpace;
   mesh.visible = false;
   mesh.renderOrder = 6;
   parent.add(mesh);
@@ -239,7 +248,9 @@ export function precipitation(parent, compact) {
       uniforms.speed.value = speed;
       const random = dice(571 + kind * 7919);
       const n = new T.Vector3();
-      geom.instanceCount = Math.floor(count * (compact ? 0.69 : 1));
+      geom.instanceCount = fromSpace
+        ? Math.min(capacity, Math.floor(count * 0.24))
+        : Math.floor(count * (compact ? 0.69 : 1));
       for (let i = 0; i < geom.instanceCount; i++) {
         n.setFromSphericalCoords(1, Math.acos(2 * random() - 1), 2 * Math.PI * random());
         const h = floor(n);
@@ -257,13 +268,19 @@ export function precipitation(parent, compact) {
       uniforms.power.value = power;
       uniforms.night.value = dark;
       uniforms.walk.value = walk;
+      if (fromSpace) uniforms.powder.value = weather.surface.depth;
+    },
+    dispose() {
+      mesh.removeFromParent();
+      geom.dispose();
+      material.dispose();
     },
   };
 }
 
 // Reuse the falling silhouettes in a thin layer on the real terrain. Plants
 // and rocks occlude it, and each patch has a different burial threshold.
-export function restingLayer(parent, ground, id) {
+export function restingLayer(parent, ground, id, fromSpace = false) {
   if (!['amber', 'fantasy', 'neon'].includes(id)) return null;
   const kind = fields[id][0];
   const random = dice(18093 + kind);
@@ -276,7 +293,7 @@ export function restingLayer(parent, ground, id) {
   const anchors = [],
     slopes = [],
     seeds = [];
-  const samples = id === 'neon' ? 1810 : 10600;
+  const samples = fromSpace ? (id === 'neon' ? 950 : 3400) : id === 'neon' ? 1810 : 10600;
   function point(attr, j, u, v) {
     return a
       .fromBufferAttribute(attr, index[j])
@@ -314,7 +331,7 @@ export function restingLayer(parent, ground, id) {
   const uniforms = { time: { value: 0 }, kind: { value: kind }, power: { value: 0 }, night: { value: 0 } };
   const mat = new T.ShaderMaterial({
     uniforms,
-    defines: { SETTLED: 1 },
+    defines: { SETTLED: 1, ...(fromSpace ? { FROM_SPACE: 1 } : {}) },
     transparent: true,
     depthWrite: false,
     fragmentShader,
@@ -336,17 +353,25 @@ export function restingLayer(parent, ground, id) {
       p=position.xy*2.;
       vec2 uv=mat2(c,s,-s,c)*p;
       float size=(.61+.56*seed.y)*(kind==comet?.245:.166);
+      #ifdef FROM_SPACE
+        size*=kind==comet?1.55:1.96;
+      #endif
       vec3 loc=anchor+(right*uv.x+cross(up,right)*uv.y)*size;
       float lift=kind==comet?.043:.036+.073*seed.z+.016*p.x*p.x;
       vec4 eye=modelViewMatrix*vec4(loc+lift*up,1.);
       float pulse=kind==comet?.79+.21*sin(seed.y*78.+time*2.4):1.;
-      style=vec4(seed.xyz,t*pulse*(1.-smoothstep(13.,24.,-eye.z)*.81));
+      #ifdef FROM_SPACE
+        style=vec4(seed.xyz,t*pulse);
+      #else
+        style=vec4(seed.xyz,t*pulse*(1.-smoothstep(13.,24.,-eye.z)*.81));
+      #endif
       gl_Position=projectionMatrix*eye;
     }
     `,
   });
   const mesh = new T.Mesh(geom, mat);
-  mesh.frustumCulled = false;
+  if (fromSpace) geom.boundingSphere = new T.Sphere(new T.Vector3(), 14);
+  mesh.frustumCulled = fromSpace;
   mesh.visible = false;
   mesh.renderOrder = 3;
   parent.add(mesh);

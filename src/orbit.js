@@ -341,7 +341,7 @@ export function flightSpace(makeShip) {
       const visible = z > 0 && x > 18 && x < w - 18 && y > 35 && y < h * 0.68;
       slot.project(x, y, d, visible);
       item.root.visible = z > -slot.r * 1.9;
-      if (item.root.visible) item.animate(s.time, lens);
+      if (item.root.visible) item.animate(s.time, lens, slot.weather, d);
     }
     renderer.clearDepth();
     renderer.render(scene, lens);

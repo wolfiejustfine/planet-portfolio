@@ -13,6 +13,7 @@
     "test:mobile": "node tests/mobile-perf.cjs",
     "test:quality": "node tests/mobile-quality.cjs",
     "test:touch": "node tests/mobile-input.cjs",
+    "test:orbital": "node tests/orbital-weather.cjs",
     "test:universe": "node tests/universe.cjs",
     "test:journal":"node tests/logbook.cjs",
     "test:surface": "node tests/ground.cjs",

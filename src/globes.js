@@ -2,6 +2,7 @@ import * as T from 'three';
 import { PI, tau, v, group, box, cyl, ball, star, hoop, bake, rod, north, front, special } from './shapes.js';
 import { dice } from './paint.js';
 import { wildMesh } from './wildmesh.js';
+import { orbitalWeather } from './orbitalWeather.js';
 import { model } from './buildings.js';
 import { paintHouse } from './identity.js';
 
@@ -280,10 +281,10 @@ function terrain(theme, details, rand) {
   geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
   geo.computeVertexNormals();
   const globe = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 }));
-  details.add(globe);
+  // Wet ground belongs to this world alone. Keep it out of the building batch.
   bake(details);
-  geo.dispose();
-  return stars;
+  details.add(globe);
+  return { stars, earth: globe, sample: (n) => at(n) - 10 };
 }
 
 // Translucent folded curtain with filaments, placed around the polar cap.
@@ -354,7 +355,9 @@ export function makeGlobe(w, halo) {
   body.rotation.x = 0.12;
   const wild = w.wild ? wildMesh(w.id, w.palette) : null;
   if (wild) body.add(wild.root);
-  const lights = wild ? [] : terrain(w, terrainGroup, rand);
+  const cityModel = wild ? null : terrain(w, terrainGroup, rand);
+  const lights = cityModel?.stars || [];
+  const climate = orbitalWeather(w.id, body, wild || cityModel);
   const lamps = new T.SpriteMaterial({
     map: halo,
     color: '#ffb342',
@@ -432,6 +435,8 @@ export function makeGlobe(w, halo) {
     root,
     body,
     dispose() {
+      climate.dispose();
+      cityModel?.earth.material.dispose();
       if (wild) {
         wild.root.removeFromParent();
         wild.dispose();
@@ -443,8 +448,9 @@ export function makeGlobe(w, halo) {
       lamps.dispose();
       for (const obj of root.children) if (obj.material?.isShaderMaterial) obj.material.dispose();
     },
-    animate(t, lens) {
-      wild?.tick(t);
+    animate(t, lens, sky, diameter) {
+      wild?.tick(t, sky?.amount);
+      climate.update(sky, diameter);
       body.rotation.y = 0.048 * Math.sin(t * 0.27) + 0.015 * t - 0.1;
       if (band.children.length) band.children[0].rotation.z = t * 0.127;
       weather.rotation.y = 0.029 * t;

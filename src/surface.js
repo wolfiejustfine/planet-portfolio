@@ -21,7 +21,7 @@ export function driftHeight(n, height) {
 
 // Estimate hollows from the relative elevations of adjacent vertices. Small
 // undulations break up flat meadows without putting water on steep slopes.
-function hollows(geometry) {
+export function hollows(geometry) {
   const { position, normal, biome } = geometry.attributes;
   const ix = geometry.index.array;
   const count = position.count,
@@ -78,8 +78,8 @@ function hollows(geometry) {
   return depth;
 }
 
-// Uniforms belong only to the active surface scene. The small orbital
-// globes are built without terrain effects and never read this state.
+// These uniforms belong only to the walking scene. The flight globes use
+// the same terrain calculations with separate values for every planet.
 export const pools = { value: 0 },
   powder = { value: 0 };
 const amount = { value: 0 },

@@ -1,4 +1,5 @@
 import { Vector3, MathUtils } from 'three';
+import { groundName } from './skywatch.js';
 const { clamp, damp } = MathUtils;
 
 // One stationary neighbourhood. The first launch is at the origin looking
@@ -185,11 +186,17 @@ export function steerFlight(s, dt) {
   // Substeps keep clearing distances independent of the display refresh rate.
   const steps = Math.max(1, Math.ceil(dt * 90));
   for (let i = 0; i < steps; i++) tick(s, Math.max(dt / steps, 1e-7));
+  // Sample the same world clocks as the landing scene, including during free flight.
+  if (s.weather) for (const world of s.worlds) world.weather = s.weather(world.id);
   const target = s.target || s.ready || s.focus;
+  const sky = target?.weather;
+  const condition = sky?.active ? sky.climate.name : sky?.surface.depth >= 0.08 ? groundName(sky) : null;
   const moving = Math.abs(s.speed);
   const pilot = {
     text: target?.title || (s.pos.length() > limit - 13 ? 'Развернись' : 'Свободный полёт'),
-    legend: target ? (s.orbit ? 'ОБЛЁТ' : target.name || 'ДОМОЙ') + ' · ' + target.km + ' км' : 'П И Л О Т',
+    legend: target
+      ? (s.orbit ? 'ОБЛЁТ' : condition || target.name || 'ДОМОЙ') + ' · ' + target.km + ' км'
+      : 'П И Л О Т',
     bank: s.bank + 0.025 * Math.sin(s.time * 1.41),
     level: target ? clamp(target.km / 1250, 0, 1) : 1,
     thrust: clamp(0.08 + (s.orbit ? 0.32 : moving / 38), 0, 1),

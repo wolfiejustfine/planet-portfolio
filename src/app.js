@@ -1333,6 +1333,7 @@ function flyBetweenWorlds(selected) {
     'orbit',
     (arrive, skip) => {
       const state = steering.start(current, selected, {
+        weather: skies.read,
         exit: backToPlanet,
         skip,
         arrive,
