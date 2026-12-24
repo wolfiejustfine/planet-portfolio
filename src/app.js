@@ -1,3 +1,5 @@
+import { nextAction, goals, prizes, built, complete, loadCourse, portable, validLink } from './course.js';
+import { mapFor } from './maps.js';
 import { createAtlas } from './atlas.js';
 import { destinations, guestProject } from './guests.js';
 import { outlooks } from './terrain.js';
@@ -8,7 +10,7 @@ import { workshops, palettes } from './modules.js';
 const $ = (q) => document.querySelector(q),
   $$ = (q) => [...document.querySelectorAll(q)];
 const sites = [
-  ['Дом автора', 'home', '#f17c39', 'author', 'Веб-публикация', 'Моя планета'],
+  ['Дом автора', 'home', '#f17c39', 'author', 'Знакомство', 'Моя планета'],
   ['Игровой центр', 'game', '#7348df', 'arcade', 'Игра', 'Таблица Шульте'],
   ['Лаборатория', 'lab', '#0ca497', 'lab', 'Приложение', 'Палитра планеты'],
   ['Кинотеатр', 'film', '#ed4c5c', 'movie', 'Анимация', 'Первый полёт'],
@@ -16,57 +18,41 @@ const sites = [
   ['Павильон', 'prize', '#dc910b', 'exhibition', 'Презентация', 'Как я собрал планету'],
 ];
 const modal = $('#modal');
-let data = {
-  name: 'Саша Орлов',
-  grade: '9',
-  bio: 'Привет! Я Саша. Люблю космос, игры и анимацию. Для каждой работы я построил отдельное здание. Можешь начать с игры или сразу заглянуть в кинотеатр.',
-  seen: [],
-  links: {},
-  palette: 0,
-  night: false,
-};
 // Preserve the pristine document to produce a portable, offline copy on request.
 const config = $('meta[name=planet-config]'),
   placeholder = config.outerHTML;
 const sourceHTML = '<!doctype html>\n' + document.documentElement.outerHTML;
 const audio = sounds();
-let embedded = {};
-if (config.content)
-  try {
-    embedded = JSON.parse(decodeURIComponent(config.content));
-    Object.assign(data, embedded);
-  } catch {}
-const storageKey = 'planet.course.v1.' + (embedded.copyID || 'demo');
+const storage = loadCourse(config.content);
+const owner = storage.data;
+let data = owner, guest = null;
+const amount = () => guest ? 6 : built(owner);
+const accessible = i => i >= 0 && i < amount();
+const currentTask = i => !guest && owner.done === i;
+const themeOf = d => {
+  if (guest) return guest === destinations.aurora ? 'aurora' : 'amber';
+  return [null, 'amber', 'lilac', 'aurora'][d.palette];
+};
+const titleOf = i => guest?.titles[i] || sites[i][5];
+const save = () => {
+  if (data !== owner) return false;
+  const ok = storage.save();
+  $('#notice').hidden = ok;
+  $('#notice').textContent = storage.issue;
+  return ok;
+};
 function exportPlanet() {
   if (data !== owner) return;
-  const { name, grade, bio, links, palette, night } = data;
   const next = config.cloneNode();
-  next.content = encodeURIComponent(
-    JSON.stringify({ name, grade, bio, links, palette, night, copyID: Date.now().toString(36) }),
-  );
+  next.content = encodeURIComponent(JSON.stringify(portable(data)));
   const html = sourceHTML.replace(placeholder, () => next.outerHTML);
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'Моя планета — ' + name + '.html';
+  a.download = 'Моя планета — ' + (data.planet || data.name || 'Старт') + '.html';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 40000);
 }
-try {
-  Object.assign(data, JSON.parse(localStorage.getItem(storageKey)));
-} catch {}
-const owner = data;
-let guest = null;
-const titleOf = (i) => guest?.titles[i] || sites[i][5];
-const save = () => {
-  if (data !== owner) return false;
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(data));
-    return true;
-  } catch {
-    return false;
-  }
-};
 let seen = new Set(data.seen.filter((n) => Number.isInteger(n) && n >= 0 && n < 6));
 let engine,
   active = -1,
@@ -92,20 +78,61 @@ const labels = sites.map(([name, ic, color], i) => {
   $('#labels').append(l);
   return l;
 });
+function preview(d, canvas) {
+  if (canvas || $('#personal')) engine?.signName(d.name || 'Твой дом');
+  engine?.apply(d, amount(), themeOf(d), canvas);
+  const [, land, sea] = palettes[d.palette];
+  engine?.recolor(land, sea);
+  document.body.style.setProperty('--shift', [0,-41,153,76][d.palette] + 'deg');
+  if (!engine) {
+    $('#mapImage').style.backgroundImage = 'url("' + mapFor(guest ? {done:5, night:d.night} : d) + '")';
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0,0,510,240);
+      ctx.font = '800 32px nunito';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#283669';
+      ctx.fillText(['Чёлка','Кудри','Пучки'][d.hair]+' · '+palettes[d.palette][0],255,92);
+      for (const [j,key] of ['color','shirt','roof'].entries()) {
+        ctx.fillStyle = $('[data-choice="'+key+'"][data-index="'+d[key]+'"]').style.getPropertyValue('--dye');
+        ctx.beginPath();
+        ctx.arc(170+j*85,151,31,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+}
 function profile() {
-  engine?.signName(data.name);
-  document.fonts.ready.then(() => engine?.signName(data.name));
-  $('#byline').textContent = data.name + ' · ' + data.grade + ' класс';
+  const name = () => data.name || 'Твой дом';
+  engine?.signName(name());
+  document.fonts.ready.then(() => engine?.signName(name()));
+  if ($('#personal')) $('#modalName').textContent = data.planet || 'Моя планета';
+  $('#profile b').textContent = guest ? 'В гостях · ' + guest.title : data.planet || 'Моя планета';
+  $('#byline').textContent = data.name ? data.name + ' · ' + data.grade + ' класс' : 'Создать профиль';
+  preview(data);
 }
 function progress() {
-  $('.trail').innerHTML = sites
-    .map((_, i) => '<i class="' + (seen.has(i) ? 'visited' : '') + '"></i>')
-    .join('');
-  $('#seen').textContent = 'Открыто ' + seen.size + ' из 6';
-  labels.forEach((b, i) => b.classList.toggle('done', seen.has(i)));
+  const done = guest ? seen.size : data.done;
+  $('#progress').classList.toggle('finished', !guest && done === 6);
+  $('.trail').innerHTML = sites.map((_, i) =>
+    '<i class="' + ((guest ? seen.has(i) : i<done) ? 'visited' : '') + '"></i>').join('');
+  $('#seen').textContent = guest ? 'Открыто ' + done + ' из 6' : 'Задания ' + done + '/6 · Здания ' + amount() + '/6';
+  $('#goal').textContent = guest ? 'Все работы' : goals[done];
+  $('#progress').title = guest ? 'Все работы' : nextAction(data);
+  $('#progress').setAttribute('aria-label', $('#seen').textContent + '. ' + $('#progress').title);
+  $('#view').setAttribute('aria-label','Планета 3D · Построено ' + amount() + ' из 6');
+  labels.forEach((b, i) => {
+    b.classList.toggle('done', guest ? seen.has(i) : i<done);
+    b.classList.toggle('future', !accessible(i));
+    b.classList.toggle('nextGoal', currentTask(i));
+    const status = accessible(i) ? titleOf(i) : 'Будущий участок';
+    b.setAttribute('aria-label', sites[i][0] + ' · ' + status);
+    b.title = !accessible(i) || currentTask(i) ? nextAction(data) : status;
+  });
   data.seen = [...seen];
   save();
 }
+$('#progress').onclick = () => guest || data.done === 6 ? gallery() : openSite(data.done);
 function updateMode(walk) {
   $('#overview').setAttribute('aria-pressed', !walk);
   $('#walk').setAttribute('aria-pressed', walk);
@@ -116,12 +143,13 @@ function proximity(n) {
   $('#enter').hidden = n < 0;
   if (n >= 0) {
     hint('');
-    $('#enter').innerHTML = icon(sites[n][1]) + sites[n][0] + (small() ? '' : ' · E');
+    $('#enter').innerHTML = icon(sites[n][1]) + (accessible(n) ? sites[n][0] : 'Как открыть?') + (small() ? '' : ' · E');
   }
 }
 function night(v) {
   data.night = v;
   engine?.setNight(v);
+  if (!engine) preview(data);
   document.body.classList.toggle('dark', v);
   const b = $('#night');
   b.innerHTML = icon(v ? 'sun' : 'moon');
@@ -131,9 +159,7 @@ function night(v) {
 }
 function palette(i) {
   data.palette = palettes[i] ? i : 0;
-  const [name, land, sea] = palettes[data.palette];
-  engine?.recolor(land, sea);
-  document.body.style.setProperty('--shift', [0, -41, 153, 76][data.palette] + 'deg');
+  preview(data);
   save();
 }
 function walk(v, reset = false) {
@@ -147,7 +173,7 @@ function walk(v, reset = false) {
   );
 }
 try {
-  engine = init($('#view'), labels, { mode: updateMode, proximity, open: openSite, audio });
+  engine = init($('#view'), labels, { mode: updateMode, proximity, open: openSite, audio, profile: data, amount: amount(), theme: themeOf(data) });
 } catch (err) {
   console.warn('Режим карты', err.message);
   document.body.classList.add('no3d');
@@ -161,12 +187,12 @@ try {
     l.hidden = false;
     l.style.translate = 'none';
     const [x, y] = [
-      [30, 23],
-      [70, 23],
-      [83, 48],
-      [70, 74],
-      [30, 74],
-      [17, 48],
+      [33, 27],
+      [67, 27],
+      [78, 50],
+      [67, 73],
+      [33, 73],
+      [22, 50],
     ][i];
     const a = document.createElement('button');
     a.className = 'area';
@@ -182,7 +208,6 @@ $('#cover').hidden = true;
 profile();
 progress();
 night(data.night);
-palette(data.palette);
 $('#profile').onclick = () => openSite(0);
 $('#sights').onclick = chooseSpot;
 let showBuildings = false;
@@ -220,7 +245,7 @@ function chooseSpot() {
           icon(symbol) +
           '</span><span><b>' +
           name +
-          '</b></span>' +
+          '</b>' + (buildings ? statusTag(i) : '') + '</span>' +
           icon('next') +
           '</button>',
       )
@@ -228,7 +253,10 @@ function chooseSpot() {
     $$('.sights .catalogList button').forEach((button, i) => {
       button.onclick = () => {
         dismiss();
-        if (buildings) engine.approach(i);
+        if (buildings) {
+          engine.approach(i);
+          if (!accessible(i)) hint(nextAction(data));
+        }
         else engine.visit(i);
       };
     });
@@ -339,7 +367,7 @@ let keyboardFocus = false;
 document.addEventListener('pointerdown', () => { keyboardFocus = false; }, true);
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') keyboardFocus = true;
-  if (e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
+  if (transit || e.ctrlKey || e.altKey || e.metaKey || modal.open || $('#atlas').open) return;
   if (!mixer.hidden) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -363,6 +391,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!engine) {
+    if (code === 'KeyN') night(!data.night);
     if (code === 'KeyT') gallery();
     return;
   }
@@ -415,7 +444,7 @@ function leave() {
   document.body.classList.remove('open');
 }
 function dismiss() {
-  if (active >= 0 || location.hash === '#' + pathFor('works')) {
+  if (active >= 0 || modal.classList.contains('locked') || location.hash === '#' + pathFor('works')) {
     backToPlanet();
     return;
   }
@@ -453,6 +482,12 @@ function show(type, markup) {
   modal.scrollTop = 0;
   $('#modal .xclose').focus({ preventScroll: true });
 }
+function statusTag(i) {
+  if (guest) return '';
+  if (currentTask(i)) return '<small class="now">★ ' + goals[i] + '</small>';
+  if (!accessible(i)) return '<small class="later">После задания ' + i + '</small>';
+  return i < data.done ? '<small class="ready">Готово</small>' : '';
+}
 function gallery() {
   if (active >= 0) setPath(pathFor('works'), false);
   else if (location.hash !== '#' + pathFor('works')) setPath(pathFor('works'), true);
@@ -476,11 +511,11 @@ function gallery() {
             ' · ' +
             kind +
             '</small><b>' +
-            titleOf(i) +
+            (accessible(i) ? titleOf(i) : name) +
             '</b><em>' +
             name +
-            '</em></span>' +
-            (seen.has(i) ? icon('check') : icon('next')) +
+            '</em>' + statusTag(i) + '</span>' +
+            ((guest ? seen.has(i) : i<data.done) ? icon('check') : icon('next')) +
             '</button>',
         )
         .join('') +
@@ -494,7 +529,7 @@ function help() {
     ['Повернуть камеру', 'Зажми правую кнопку мыши и потяни. На экране проведи пальцем. Для масштаба используй колесо, щипок или кнопки + и −.'],
     [
       'Открыть работу',
-      'Нажми на здание, его название или цифру от 1 до 6. В меню «Все работы» можно выбрать любой проект.',
+      'Нажми на здание, его название или цифру от 1 до 6. Звезда указывает на текущее задание. На пустом участке можно узнать, как открыть здание.',
     ],
     [
       'Гулять',
@@ -513,6 +548,7 @@ function help() {
     'Путешествовать',
     'Открой «Вселенную» кнопкой с орбитой или клавишей U. Выбери планету и нажми «В гости». Вернуться можно кнопкой «Домой» или клавишей H. Звезда у здания отмечает главную работу автора. В гостях нельзя менять чужой профиль, добавлять ссылки или записывать голос.',
   ]);
+  if (guest) tips[1][1] = 'Нажми на здание, его название или цифру от 1 до 6. Звезда отмечает главную работу автора.';
   if (!engine) {
     tips[0] = [
       'Карта 2D',
@@ -527,14 +563,6 @@ function help() {
       '</header>' +
       tips.map(([t, h]) => '<h3>' + t + '</h3><p>' + h + '</p>').join(''),
   );
-}
-function validLink(str) {
-  try {
-    let u = new URL(str);
-    return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : '';
-  } catch {
-    return '';
-  }
 }
 function attach(i) {
   const el = $('#attach'),
@@ -552,11 +580,12 @@ function attach(i) {
   if (url) el.querySelector('a').href = url;
   $('#editLink').onclick = () => {
     el.innerHTML =
-      '<form id="urlForm"><label for="workURL">Ссылка на работу</label><input id="workURL" type="url" maxlength="1600" placeholder="https://…" autocomplete="off"><div class="inline"><button class="action">Сохранить</button><button type="button" class="textAction" id="cancelLink">Отмена</button></div><small>Хранится только в этом браузере. Очисти поле, чтобы убрать ссылку.</small></form>';
+      '<form id="urlForm"><label for="workURL">Ссылка на работу</label><input id="workURL" type="url" maxlength="1600" placeholder="https://…" autocomplete="off"><div class="inline"><button class="action">Сохранить</button><button type="button" class="textAction" id="cancelLink">Отмена</button></div><small>Ссылка войдёт в копию планеты. Задание проходится в игре. Очисти поле, чтобы убрать ссылку.</small></form>';
     const inp = $('#workURL');
     inp.value = url;
     inp.focus();
     inp.oninput = () => inp.setCustomValidity('');
+    inp.oninvalid = () => inp.setCustomValidity('Используй адрес с https:// или http://');
     $('#cancelLink').onclick = () => attach(i);
     $('#urlForm').onsubmit = (e) => {
       e.preventDefault();
@@ -572,8 +601,50 @@ function attach(i) {
     };
   };
 }
+function finishSite(i, container) {
+  if (guest || active !== i || !container.isConnected || !complete(data, i)) return false;
+  progress(); // Durable milestone first. Reopening or reloading never starts a reveal.
+  const final = data.done === 6, dest = final ? 0 : data.done;
+  leave();
+  preview(data);
+  setPath('', false);
+  const restore = engine?.celebrate(dest, !final && !data.legacy);
+  const heading = final ? 'Планета готова!' : sites[dest][0];
+  const prize = final ? 'Твоя награда — «Мастер планеты». На доме засияла звезда!' :
+    'Украшение — «' + prizes[i] + '»';
+  document.body.classList.add('celebrating');
+  show('celebration', '<header><small>' + (final ? '6 из 6 · Все задания выполнены' :
+    'Задание ' + data.done + ' из 6 · ' + (data.legacy ? 'Новое украшение' : 'Построено!')) + '</small>' + cross +
+    '</header><h2 id="modalName">' + heading + '</h2><p>' + prize + '</p>' +
+    '<div class="inline"><button class="action" id="walkThere">' +
+    (final ? 'Все работы' : engine ? 'К зданию' : 'Открыть') +
+    '</button><button class="textAction" id="stay">Остаться</button></div>');
+  const timeout = setTimeout(clearDialog, 5500);
+  dispose = () => {
+    clearTimeout(timeout);
+    document.body.classList.remove('celebrating');
+    restore?.();
+  };
+  $('#stay').onclick = clearDialog;
+  $('#walkThere').onclick = () => {
+    clearDialog();
+    if (final) gallery();
+    else if (engine) engine.approach(dest);
+    else openSite(dest);
+  };
+  return true;
+}
 function openSite(i, viaURL = false) {
-  if (!sites[i] || $('#atlas').open) return;
+  if (transit || !sites[i] || $('#atlas').open) return;
+  if (!accessible(i)) {
+    if (!viaURL) setPath(pathFor(sites[i][3]), !modal.open);
+    leave();
+    show('locked', '<header><h2 id="modalName">' + sites[i][0] + '</h2>' + cross +
+      '</header><p>Здесь появится здание после задания ' + i + '.</p><p>' + nextAction(data) +
+      '</p><button class="primary" id="goTask">' + icon(sites[data.done][1]) + sites[data.done][0] + '</button>');
+    $('#goTask').onclick = () => navigate(sites[data.done][3], false);
+    return;
+  }
   if (!viaURL) setPath(pathFor(sites[i][3]), active < 0 && location.hash !== '#' + pathFor('works'));
   dispose?.();
   dispose = null;
@@ -617,6 +688,20 @@ function openSite(i, viaURL = false) {
     return;
   }
   attach(i);
+  if (!accessible(i + 1)) {
+    $('#forward').innerHTML = 'На планету' + icon('globe');
+    $('#forward').onclick = dismiss;
+  }
+  if (i > 0) $('.site small').textContent = 'Модуль ' + (i+1) + ' из 6 · ' +
+    (i===4 ? 'Практика' : 'Встроенный пример');
+  if (currentTask(i)) {
+    $('#demo').insertAdjacentHTML('beforebegin', '<p class="task">' + nextAction(data) + '</p>');
+  }
+  if (i===0) {
+    $('#modalName').textContent = data.planet || 'Моя планета';
+    if (!data.done && !data.legacy) $('.site small').textContent = '1 из 6 · Построй Игровой центр';
+  }
+  const container = $('#demo');
   dispose = workshops[i]({
     data,
     save,
@@ -625,6 +710,9 @@ function openSite(i, viaURL = false) {
     night,
     openSite,
     exportPlanet,
+    finish: () => finishSite(i, container),
+    accessible, audio, storage, palettes, preview,
+    alternative: storage.alternative,
     $,
     el: $('#demo'),
     icon,
@@ -698,7 +786,7 @@ function switchPlanet(key, animate) {
   seen = new Set(data.seen);
   showBuildings = session.buildings;
   document.body.dataset.planet = key;
-  $('#profile b').textContent = guest ? 'В гостях · ' + guest.title : 'Моя планета';
+
   $('#goHome').hidden = !guest;
   $('#profile').setAttribute(
     'aria-label',
@@ -708,8 +796,7 @@ function switchPlanet(key, animate) {
   profile();
   progress();
   night(data.night);
-  palette(data.palette);
-  engine?.arrive(session.position, guest ? key : null, animate);
+  engine?.arrive(session.position, animate);
 }
 function route(allowFlight = true) {
   toggleMixer(false);

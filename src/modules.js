@@ -6,53 +6,8 @@ export const palettes = [
   ['Лавандовые холмы', '#b399e3', '#62cddd'],
   ['Арктический лёд', '#a1eeec', '#3383ed'],
 ];
-function author({ data, save, profile, exportPlanet, $, el, icon }) {
-  const render = () => {
-    el.innerHTML =
-      '<div class="authorLine"><span class="avatar"></span><div><h3 id="name"></h3><span id="grade"></span></div></div><p id="bio"></p><button class="soft" id="edit">' +
-      icon('edit') +
-      'Изменить профиль</button><button class="soft" id="export">' +
-      icon('globe') +
-      'Скачать планету</button><small>В HTML-файл войдут профиль, палитра и ссылки. Озвучку можно скачать отдельно в студии.</small>';
-    $('#export').onclick = exportPlanet;
-    $('#name').textContent = data.name;
-    $('.avatar').textContent = Array.from(data.name)[0];
-    $('#grade').textContent = data.grade + ' класс';
-    $('#bio').textContent = data.bio;
-    $('#edit').onclick = () => {
-      el.innerHTML =
-        '<form id="personal"><div class="fields"><label>Имя или псевдоним<input id="nickname" maxlength="28" required></label><label>Класс<select id="gradeInput">' +
-        [8, 9, 10, 11].map((n) => '<option>' + n + '</option>').join('') +
-        '</select></label></div>' +
-        '<label>О себе<textarea rows="4" id="about" maxlength="280" required></textarea></label><small>Профиль сохранится в этом браузере.</small><div class="inline"><button class="action">Сохранить</button><button type="button" class="textAction" id="cancel">Отмена</button></div></form>';
-      $('#nickname').value = data.name;
-      $('#gradeInput').value = data.grade;
-      $('#about').value = data.bio;
-      $('#nickname').focus();
-      $('#cancel').onclick = render;
-      $('#personal').onsubmit = (e) => {
-        e.preventDefault();
-        for (let id of ['#nickname', '#about']) {
-          const f = $(id);
-          if (!f.value.trim()) {
-            f.setCustomValidity('Заполни поле');
-            f.oninput = () => f.setCustomValidity('');
-            f.reportValidity();
-            return;
-          }
-        }
-        data.name = $('#nickname').value.trim();
-        data.grade = $('#gradeInput').value;
-        data.bio = $('#about').value.trim();
-        save();
-        profile();
-        render();
-      };
-    };
-  };
-  render();
-}
-function arcade({ el, data, save, icon, $ }) {
+import { author } from './author.js';
+function arcade({ el, data, save, finish, $ }) {
   el.innerHTML =
     '<p>Найди числа от 1 до 9 по порядку. Таймер запустится при нажатии на 1.</p>' +
     '<div class="meter"><b id="target" aria-live="polite"></b><span id="time">0,0 с</span></div><div id="board"></div>' +
@@ -109,6 +64,7 @@ function arcade({ el, data, save, icon, $ }) {
           save();
           best();
           $('#again').textContent = 'Ещё раз';
+          finish();
         }
       };
     });
@@ -117,9 +73,9 @@ function arcade({ el, data, save, icon, $ }) {
   start();
   return () => clearInterval(timer);
 }
-function lab({ el, $, palette, night, data, icon }) {
+function lab({ el, $, palette, night, data, icon, finish, preview }) {
   el.innerHTML =
-    '<p>Подбери цвет травы и озёр. Изменения сразу видны на планете.</p><div id="swatches">' +
+    '<p>Выбери цвет травы и озёр. Нажми «Применить», чтобы сохранить свою палитру.</p><div id="swatches">' +
     palettes
       .map(
         ([name, land, sea], i) =>
@@ -140,7 +96,7 @@ function lab({ el, $, palette, night, data, icon }) {
           '</button>',
       )
       .join('') +
-    '</div><button id="lights" class="soft"></button>';
+    '</div><button class="action" id="applyPalette" disabled>Применить</button><button id="lights"  class="soft"></button>';
   const lights = () =>
     ($('#lights').innerHTML =
       icon(data.night ? 'sun' : 'moon') + (data.night ? 'Посмотреть днём' : 'Посмотреть ночью'));
@@ -150,19 +106,31 @@ function lab({ el, $, palette, night, data, icon }) {
   };
   lights();
   const buttons = [...el.querySelectorAll('[data-pal]')];
+  let selected = data.palette;
   function sync() {
-    buttons.forEach((b, i) => b.setAttribute('aria-pressed', data.palette === i));
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', selected === i));
   }
   buttons.forEach(
     (b, i) =>
       (b.onclick = () => {
-        palette(i);
+        selected = i;
+        preview({ ...data, palette: i });
+        $('#applyPalette').disabled = false;
+        $('#applyPalette').textContent = 'Применить';
         sync();
       }),
   );
   sync();
+  $('#applyPalette').onclick = () => {
+    palette(selected);
+    $('#applyPalette').disabled = true;
+    $('#applyPalette').textContent = 'Применено';
+    finish();
+  };
+  return () => preview(data);
 }
 export function expo({
+  finish,
   el,
   data,
   icon,
@@ -197,12 +165,17 @@ export function expo({
     '</button><b id="page"></b><button class="soft" id="nextSlide" aria-label="Следующий слайд">' +
     icon('next') +
     '</button></div>';
+  if (finish && data.done < 6) {
+    el.insertAdjacentHTML('beforeend', '<button id="finishShow" class="action" hidden>Завершить показ</button>');
+    $('#finishShow').onclick = () => { if (idx === slides.length-1) finish(); };
+  }
   function draw() {
+    if ($('#finishShow')) $('#finishShow').hidden = idx !== slides.length-1;
     const [ic, name, copy] = slides[idx];
     $('#slide').className = 'slide' + idx;
     $('#slide').innerHTML =
       '<div class="slideTop"><span></span>' + icon(ic) + '</div><h3>' + name + '</h3><p>' + copy + '</p>';
-    $('.slideTop span').textContent = data.name + '  /  ' + data.grade + ' класс';
+    $('.slideTop span').textContent = finish ? 'Пример презентации' : data.name + '  /  ' + data.grade + ' класс';
     $('#page').textContent = idx + 1 + ' из 4';
     $('#prevSlide').disabled = idx === 0;
     $('#nextSlide').disabled = idx === 3;

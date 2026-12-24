@@ -1,9 +1,9 @@
 import { icon } from './icons.js';
 import { destinations } from './guests.js';
-import home from './home.webp';
+import { mapFor } from './maps.js';
 import aurora from './aurora.webp';
 import amber from './amber.webp';
-const images = { home, aurora, amber };
+const images = { home: null, aurora, amber };
 const rocket = `<svg class="rocket" viewBox="0 0 124 185" aria-hidden="true">
 <defs>
 <linearGradient id="hull"><stop stop-color="#abaff5"/><stop offset=".37" stop-color="#fff"/><stop offset=".7" stop-color="#f8f6ff"/><stop offset="1" stop-color="#7480db"/></linearGradient>
@@ -43,7 +43,7 @@ export function createAtlas({ owner, select, close, travel }) {
     home: { title: 'Моя планета', featured: 1, titles: ['', 'Таблица Шульте'] },
     ...destinations,
   };
-  const feature = (place) => icon(place.featured === 1 ? 'game' : 'lab') + place.titles[place.featured];
+  const feature = (place) => place === map.home ? icon('star') + 'Задания ' + owner.done + ' из 6' : icon(place.featured === 1 ? 'game' : 'lab') + place.titles[place.featured];
   const x = '<button class="xclose" aria-label="Закрыть">' + icon('close') + '</button>';
   function build() {
     dialog.innerHTML = `<div class="spaceStars">${cosmos()}</div>
@@ -57,7 +57,7 @@ export function createAtlas({ owner, select, close, travel }) {
   ${Object.entries(map)
     .map(
       ([id, place]) => `<button data-world="${id}">
-    <span class="orb"><img alt="" draggable="false" src="${images[id]}"><span class="moonlet"></span></span>
+    <span class="orb"><img alt="" draggable="false" ${id==="home" ? "" : `src="${images[id]}"`}><span class="moonlet"></span></span>
     <span class="passport"><span class="here">${icon('center')}Вы здесь</span><strong>${place.title}</strong><b></b><small>${feature(place)}</small></span>
   </button>`,
     )
@@ -87,7 +87,13 @@ export function createAtlas({ owner, select, close, travel }) {
     area.hidden = false;
     area.inert = !!selected;
     layer.hidden = !selected;
-    map.home.name = owner.name;
+    map.home.name = owner.name || 'Путешественник';
+    map.home.title = owner.planet || 'Моя планета';
+    images.home = mapFor(owner);
+    const own = get('[data-world=home]');
+    own.querySelector('img').src = images.home;
+    own.querySelector('strong').textContent = map.home.title;
+    own.querySelector('small').innerHTML = feature(map.home);
     dialog.querySelectorAll('[data-world]').forEach((btn) => {
       const id = btn.dataset.world;
       btn.querySelector('.here').hidden = id !== current;
@@ -108,7 +114,7 @@ export function createAtlas({ owner, select, close, travel }) {
       place.title + ' · ' + (selected === 'home' ? 'Своя планета' : 'Демо-планета');
     get('.previewLayer h3').textContent = place.name;
     get('.previewLayer p').textContent =
-      place.bio || 'Твои шесть работ и любимые места. Вернись к последней точке прогулки.';
+      place.bio || 'Твои задания и любимые места. Вернись к последней точке прогулки.';
     get('.showcase').innerHTML = feature(place);
     const cta = get('#depart');
     const same = selected === current;

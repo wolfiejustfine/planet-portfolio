@@ -1,3 +1,4 @@
+import { sparks } from './plots.js';
 import { at, floor, chart, outlooks, BRIDGE, PIER } from './terrain.js';
 import { navigation } from './navigation.js';
 import { softMap } from './paint.js';
@@ -58,7 +59,7 @@ export function init(canvas, labels, events) {
   const sky = makeSky(() => {
       need = true;
     }),
-    { sites, obstacles, boat, effects, terrain, pickDeck, waterSurface, season, foliage } = makeWorld(world);
+    { sites, lots, develop, obstacles, boat, effects, terrain, pickDeck, waterSurface, season, foliage } = makeWorld(world);
   const nav = navigation(obstacles);
   // A single, non-pickable rim follows the active door, even at night.
   const threshold = new T.Mesh(
@@ -88,6 +89,53 @@ export function init(canvas, labels, events) {
   const player = group(world);
   const hero = traveller(player);
   const outline = silhouette(player);
+  let count = 0, nature, previewCanvas, reveal, celebrating = false;
+  const dust = sparks();
+  const ready = i => i >= 0 && i < count;
+  function apply(profile, amount, theme, canvas) {
+    develop(amount, profile);
+    if (count !== amount) nav.refresh();
+    count = amount;
+    hero.dress(profile);
+    previewCanvas = canvas;
+    if (nature !== theme) {
+      nature = theme;
+      foliage(theme);
+    }
+    need = true;
+  }
+  // Draw a front view of the current rig using this renderer. The tiny preview
+  // is copied only on change. Mesh clones share geometry and materials.
+  const fitting = new T.Scene();
+  const lens = new T.OrthographicCamera(-2.15, 2.15, 1.01, -1.01, .1, 21);
+  const lamp = new T.DirectionalLight('#fff0dd', 2.42);
+  lamp.position.set(-4, 5, 6);
+  lens.position.set(0, 1.3, 8);
+  lens.lookAt(0, .9, 0);
+  fitting.add(lamp, new T.HemisphereLight('#fff7e8', '#e3dcff', 1.92));
+  function portrait(target) {
+    const figure = hero.body.clone(), house = lots[0].structure.clone();
+    figure.rotation.set(0, .22, 0);
+    figure.position.set(-1.1,.009,0);
+    house.position.set(.9,.06,0);
+    house.rotation.y = -.42;
+    house.scale.setScalar(.46);
+    fitting.add(figure,house);
+    const scale = Math.min(1, canvas.width/target.width, canvas.height/target.height);
+    const width = Math.floor(target.width*scale), height = Math.floor(target.height*scale);
+    const viewport = r.getViewport(new T.Vector4());
+    r.setViewport(0,0,width/r.getPixelRatio(),height/r.getPixelRatio());
+    r.clear();
+    const shadowDirty = r.shadowMap.needsUpdate;
+    r.render(fitting, lens);
+    r.shadowMap.needsUpdate = shadowDirty;
+    const ctx = target.getContext('2d');
+    ctx.clearRect(0,0,target.width,target.height);
+    ctx.drawImage(canvas,0,canvas.height-height,width,height,0,0,target.width,target.height);
+    r.setViewport(viewport);
+    fitting.remove(figure,house);
+    previewCanvas = null;
+  }
   const stride = gait();
   const jump = jumpMotion();
   const audio = events.audio;
@@ -277,7 +325,7 @@ export function init(canvas, labels, events) {
     events.mode(true);
   }
   function focusSite(i) {
-    if (!homeView) homeView = { zoom, pitch, heading, near, view: view.clone(), actor: actor.clone() };
+    if (!homeView) homeView = bookmark();
     focus = i;
     zoom = 1;
     moveCamera(entrance(i), 0.86, true);
@@ -298,7 +346,7 @@ export function init(canvas, labels, events) {
   }
   function setNear(n) {
     if (n !== near) {
-      if (n >= 0 && follow && focus < 0 && !paused) audio.door();
+      if (ready(n) && follow && focus < 0 && !paused) audio.door();
       near = n;
       events.proximity(n);
     }
@@ -582,7 +630,8 @@ export function init(canvas, labels, events) {
       peek * (mobile ? h * (h < 611 ? 0.3 : 0.228) : 0) +
         h * 0.016 * (1 - k) -
         h * (mobile || h < 520 ? 0.018 : 0.049) * k * (1 - composition) * (1 - peek) +
-        composition * h * (asp < 0.78 ? (h < 700 ? 0.092 : 0.06) : 0),
+        composition * h * (asp < 0.78 ? (h < 700 ? 0.092 : 0.06) : 0) +
+        (celebrating && h < 520 && asp > 1 ? h * .117 : 0),
       w,
       h,
     );
@@ -592,7 +641,7 @@ export function init(canvas, labels, events) {
     scene.fog.near = camera.position.distanceTo(tempCam) + 2.35 + 10 * (1 - k) + 4 * peek;
     scene.fog.far = scene.fog.near + 8.5;
     outline.visible = follow && !flight && focus < 0 && k > 0.9;
-    threshold.visible = outline.visible && near >= 0;
+    threshold.visible = outline.visible && ready(near);
     if (threshold.visible && threshold.parent !== sites[near]) {
       sites[near].add(threshold);
       threshold.position.set(0, 0.815, near === 2 ? 1.605 : 1.31);
@@ -616,7 +665,7 @@ export function init(canvas, labels, events) {
       el.hidden = false;
       let top = normal
           .clone()
-          .multiplyScalar(R + 3.33)
+          .multiplyScalar(R + (ready(i) ? 3.33 : 1.91))
           .project(camera),
         center = normal
           .clone()
@@ -687,12 +736,12 @@ export function init(canvas, labels, events) {
       heading: target.heading ?? heading,
       zoom: target.zoom ?? zoom,
       posing,
-      stepTime: stride.phase,
-      cameraLift,
-      aspect: asp,
+      stepTime: target.stepTime ?? stride.phase,
+      cameraLift: target.cameraLift ?? cameraLift,
+      aspect: target.aspect ?? asp,
     };
   }
-  function arrive(saved, theme, animate) {
+  function arrive(saved, animate) {
     resetInput();
     homeView = flight = auto = null;
     focus = -1;
@@ -713,9 +762,54 @@ export function init(canvas, labels, events) {
     events.proximity(near);
     labels.forEach((label) => label.classList.remove('hot'));
     canvas.style.cursor = follow ? 'crosshair' : 'grab';
-    foliage(theme);
     arrival = animate && !still.matches ? stamp() : null;
     paused = covered = false;
+  }
+  function celebrate(i, grow) {
+    const saved = bookmark();
+    // A student might be standing on the very plot about to grow.
+    const n = front.clone().applyQuaternion(saved.actor.clone().invert());
+    if (grow && n.distanceTo(places[i].n)*R < 2.065) {
+      saved.actor = entrance(i);
+      if (saved.follow) {
+        saved.view = saved.actor.clone();
+        saved.near = i;
+      }
+    }
+    const target = entrance(i);
+    arrive({ actor: target, view: target, follow: true, posing: true, zoom: portraitZoom(),
+      pitch: .61, near: -1, aspect: asp }, false);
+    celebrating = true;
+    paused = true;
+    const node = grow ? lots[i].structure : lots[i].reward;
+    if (!still.matches) {
+      sites[i].add(dust);
+      reveal = { start: stamp(), node };
+    }
+    return () => {
+      node.scale.setScalar(1);
+      dust.removeFromParent();
+      reveal = null;
+      celebrating = false;
+      arrive(saved, false);
+    };
+  }
+  function construction(tm) {
+    const t = still.matches ? 1 : clamp((tm-reveal.start)/1.55,0,1);
+    const rise = ease(Math.min(1,t*1.52));
+    const width = .77 + .23*rise;
+    reveal.node.scale.set(width,.025+.975*rise,width);
+    dust.position.y = t*1.06-.72;
+    dust.rotation.y = .49*t;
+    dust.children.forEach((s,j) => {
+      const u = clamp((t-(j%4)*.06)*1.24,0,1);
+      s.scale.setScalar(Math.sin(PI*u));
+    });
+    if (t===1) {
+      dust.removeFromParent();
+      reveal = null;
+    }
+    need = true;
   }
   const lastView = quat(),
     lastProjection = new T.Matrix4(),
@@ -753,6 +847,7 @@ export function init(canvas, labels, events) {
     const tm = stamp(),
       dt = Math.min(0.085, tm - last);
     if (document.hidden || contextLost || covered) return;
+    if (reveal) construction(tm);
     const idle =
       !need &&
       !flight &&
@@ -796,6 +891,7 @@ export function init(canvas, labels, events) {
           !lastCamera.equals(camera.matrixWorldInverse) ||
           !lastProjection.equals(camera.projectionMatrix)));
     need = false;
+    if (previewCanvas) portrait(previewCanvas);
     r.clear();
     sky(r, w, h, still.matches ? 0 : tm, night, camera, world.quaternion, modeMix);
     r.clearDepth();
@@ -813,8 +909,11 @@ export function init(canvas, labels, events) {
       lastProjection.copy(camera.projectionMatrix);
     }
   }
+  apply(events.profile, events.amount, events.theme);
   frame();
   return {
+    apply,
+    celebrate,
     bookmark,
     arrive,
     cover(value) {

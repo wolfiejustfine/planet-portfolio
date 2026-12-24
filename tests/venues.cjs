@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
       if (m.type() === 'error') errors.push(m.text().slice(0, 250));
     });
     await page.context().setOffline(true);
+    await require('./fixture.cjs')(page);
     await page.goto(pathToFileURL(path.resolve(__dirname, '../dist/index.html')).href);
     assert.equal(await page.locator('#flat').count(), 0, 'WebGL 2 unavailable');
     const press = (key) => page.keyboard.press(key);

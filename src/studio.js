@@ -1,12 +1,15 @@
+import bird from './bird.mp3';
 let clip = null;
 export const voice = () => clip?.url;
 function storeClip(blob, name, download) {
   if (clip) URL.revokeObjectURL(clip.url);
   clip = { url: URL.createObjectURL(blob), name, download };
 }
-export function studio({ el, $, icon, openSite }) {
+export function studio({ el, $, icon, openSite, finish, audio, data }) {
   el.innerHTML =
-    '<p>Запиши фразу для мультфильма «Первый полёт» или выбери свой аудиофайл.</p>' +
+    '<div class="sample"><b>Встроенный пример · Пение птицы</b><small>Как звучит лес на планете? Можно пройти задание без микрофона.</small><button class="soft" id="sample">' +
+    icon('play') + 'Послушать пример</button></div>' +
+    '<p><b>Моя озвучка</b> · Запиши фразу для мультфильма «Первый полёт» или выбери свой аудиофайл.</p>' +
     '<blockquote>«Три, два, один… Старт! Вижу озеро, домики и дорожки. Вся моя планета как на ладони!»</blockquote>' +
     '<div class="inline"><button class="action" id="record">' +
     icon('mic') +
@@ -20,6 +23,24 @@ export function studio({ el, $, icon, openSite }) {
   const status = (t) => {
     $('#status').textContent = t;
   };
+  const sampleURL = URL.createObjectURL(new Blob([bird], { type: 'audio/mpeg' }));
+  const example = new Audio(sampleURL);
+  example.volume = audio.volume('effects') / 100;
+  const sampleButton = $('#sample');
+  if (!example.volume) sampleButton.textContent = 'Показать пример без звука';
+  sampleButton.onclick = () => {
+    $('audio')?.pause();
+    example.currentTime = 0;
+    example.play().catch(() => { if (!closed) status('Не удалось включить пример. Попробуй ещё раз.'); });
+  };
+  example.onplaying = () => {
+    sampleButton.textContent = 'Птица поёт…';
+  };
+  example.onended = () => {
+    if (closed) return;
+    sampleButton.textContent = 'Послушать ещё раз';
+    finish();
+  };
   function render() {
     const target = $('#playback');
     target.innerHTML = '';
@@ -28,7 +49,19 @@ export function studio({ el, $, icon, openSite }) {
       '<b></b><audio controls preload="metadata"></audio><div class="meter"><button class="textAction" id="watch">' +
       icon('film') +
       'В кинотеатр</button><a id="download" class="textAction">Скачать</a></div>';
-    $('audio').src = clip.url;
+    const player = $('audio');
+    player.src = clip.url;
+    player.volume = audio.volume('effects') / 100;
+    player.onplay = () => example.pause();
+    const reviewed = () => {
+      if (closed || data.done !== 4 || $('#heard')) return;
+      target.insertAdjacentHTML('beforeend', '<button class="action" id="heard">Завершить прослушивание</button>');
+      $('#heard').onclick = finish;
+    };
+    player.ontimeupdate = () => {
+      if (player.played.length && player.played.end(0) - player.played.start(0) > .5) reviewed();
+    };
+    player.onended = () => { if (player.played.length) reviewed(); };
     $('#playback b').textContent = clip.name;
     $('audio').onerror = () => {
       if (!closed) status('Браузер не смог открыть этот файл. Попробуй MP3 или WAV.');
@@ -53,6 +86,8 @@ export function studio({ el, $, icon, openSite }) {
       return;
     }
     const btn = $('#record');
+    example.pause();
+    sampleButton.disabled = true;
     btn.disabled = true;
     $('#upload').disabled = true;
     $('audio')?.pause();
@@ -81,6 +116,7 @@ export function studio({ el, $, icon, openSite }) {
         btn.innerHTML = icon('mic') + 'Записать';
         btn.disabled = false;
         $('#upload').disabled = false;
+        sampleButton.disabled = false;
         status(
           parts.length ? 'Запись готова. Послушай её вместе с мультфильмом.' : 'Не удалось записать звук.',
         );
@@ -102,6 +138,7 @@ export function studio({ el, $, icon, openSite }) {
         status('Нет доступа к микрофону. Выбери готовый файл или разреши запись в браузере.');
         btn.disabled = false;
         $('#upload').disabled = false;
+        sampleButton.disabled = false;
       }
     }
   };
@@ -121,6 +158,8 @@ export function studio({ el, $, icon, openSite }) {
   render();
   return () => {
     closed = true;
+    example.pause();
+    URL.revokeObjectURL(sampleURL);
     stop();
     $('audio')?.pause();
   };

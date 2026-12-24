@@ -3,7 +3,15 @@ import { dir, front, north } from './shapes.js';
 
 export function navigation(obstacles) {
   const clearance = (o) => o.size + (o.tree ? 0.21 : o.rock ? 0.246 : 0.18);
-  const solids = obstacles.map((o) => ({ n: o.n, limit: (clearance(o) / R) ** 2 }));
+  const solids = obstacles.map((o) => ({ n: o.n }));
+  function refresh() {
+    obstacles.forEach((o, i) => {
+      if (solids[i].size === o.size) return;
+      solids[i].size = o.size;
+      solids[i].limit = (clearance(o) / R) ** 2;
+    });
+  }
+  refresh();
   function free(n) {
     if (forbidden(n)) return false;
     for (const o of solids) if (n.distanceToSquared(o.n) < o.limit) return false;
@@ -116,5 +124,5 @@ export function navigation(obstacles) {
     }
     return result.reverse();
   }
-  return { step, route, free };
+  return { step, route, free, refresh };
 }

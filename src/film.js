@@ -4,13 +4,16 @@ const smooth = (x) => {
   x = clamp(x);
   return x * x * (3 - 2 * x);
 };
-export function cinema({ el, $, icon, openSite }) {
+export function cinema({ el, $, icon, openSite, finish, data, accessible, audio: mixer }) {
+  // A seek must never fill a gap in playback.
+  let watched = 0;
   let t = 0,
     start,
     id,
     playing = false,
     muted = false;
   const audio = voice() ? new Audio(voice()) : null;
+  if (audio) audio.volume = mixer.volume('effects') / 100;
   const stars = Array.from(
     { length: 72 },
     (_, i) =>
@@ -143,7 +146,11 @@ export function cinema({ el, $, icon, openSite }) {
   function frame() {
     t = Math.min(12, (performance.now() - start) / 1000);
     draw();
-    if (t >= 12) pause();
+    watched = Math.max(t, watched);
+    if (t >= 12) {
+      pause();
+      finish();
+    }
     else id = requestAnimationFrame(frame);
   }
   play.onclick = () => {
@@ -152,6 +159,7 @@ export function cinema({ el, $, icon, openSite }) {
       return;
     }
     if (t >= 12) t = 0;
+    if (data.done === 3 && t > watched) t = watched;
     playing = true;
     start = performance.now() - t * 1000;
     play.innerHTML = icon('pause');
@@ -161,6 +169,10 @@ export function cinema({ el, $, icon, openSite }) {
   };
   seek.oninput = () => {
     t = +seek.value;
+    if (data.done === 3 && t > watched) {
+      t = watched;
+      $('#movieHint').textContent = 'Сначала досмотри фильм. Назад можно перематывать в любой момент.';
+    }
     start = performance.now() - t * 1000;
     draw();
     if (playing) {
@@ -168,7 +180,17 @@ export function cinema({ el, $, icon, openSite }) {
       sync();
     }
   };
+  if (!accessible(4)) {
+    $('#speak').innerHTML = icon('mic') + 'Как открыть студию?';
+    el.insertAdjacentHTML('beforeend', '<small id="movieHint" role="status">Досмотри фильм до конца, чтобы построить Студию звука.</small>');
+  }
+  if (data.done === 3 && accessible(4))
+    el.insertAdjacentHTML('beforeend', '<small id="movieHint" role="status">Для задания досмотри фильм до конца.</small>');
   $('#speak').onclick = () => {
+    if (!accessible(4)) {
+      $('#movieHint').textContent = 'Нажми ▶ и досмотри фильм. После этого появится Студия звука.';
+      return;
+    }
     if (!audio || audio.error) {
       openSite(4);
       return;
@@ -179,5 +201,10 @@ export function cinema({ el, $, icon, openSite }) {
     $('#speak').innerHTML = icon('mic') + (muted ? 'Озвучка выключена' : 'Озвучка включена');
   };
   draw();
-  return pause;
+  const visibility = () => { if (document.hidden && playing) pause(); };
+  document.addEventListener('visibilitychange', visibility);
+  return () => {
+    document.removeEventListener('visibilitychange', visibility);
+    pause();
+  };
 }

@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const [reference, report] = process.argv.slice(2);
 assert(reference, 'Supply the path to the previous HTML build');
+let match;
 const pictures = new Map(),
   rows = [];
 async function capture(browser, source, baseline) {
@@ -22,9 +23,19 @@ async function capture(browser, source, baseline) {
   await p.context().setOffline(true);
   const tap = (sel) => p.locator(sel).first().tap(),
     resize = (width, height) => p.setViewportSize({ width, height });
+  if (!baseline && match) await p.addInitScript(snapshot => {
+    localStorage.setItem('planet.course.v2.demo', JSON.stringify(snapshot));
+  }, match);
   await p.goto(pathToFileURL(path.resolve(source)).href);
   await p.evaluate(() => document.fonts.ready);
   assert(!(await p.locator('#flat').count()));
+  if (baseline) {
+    match = await p.evaluate(() => {
+      const encoded = document.querySelector('meta[name=planet-config]').content;
+      return encoded ? JSON.parse(decodeURIComponent(encoded)) : null;
+    });
+    if (match) assert.equal(match.done, 6, 'Use a completed export for all six views');
+  }
   const photo = async (name) => {
     await p.waitForTimeout(360);
     const img = PNG.sync.read(

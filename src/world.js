@@ -1,3 +1,5 @@
+import { plot, ornament } from './plots.js';
+import { paintHouse } from './identity.js';
 import { spatialView } from './visibility.js';
 import { lightFacade } from './signs.js';
 import { tree, meadowDetails } from './orchard.js';
@@ -152,6 +154,7 @@ export function makeWorld(world) {
     shadow = floatShade(world),
     obstacles = [],
     sites = [],
+    lots = [],
     lamps = [];
   for (let item of places) {
     const n = item.n;
@@ -161,8 +164,18 @@ export function makeWorld(world) {
     if (item.id) lightFacade(s);
     sites.push(s);
     s.userData.site = item.id;
-    obstacles.push({ n, size: 1.885 });
-    shadow.under(n, 2.63, 2.63, 0.042);
+    const structure = group();
+    structure.add(...s.children.slice());
+    const plan = group();
+    if (item.id) plot(plan, item.id);
+    const solid = { n, size: 1.885 };
+    obstacles.push(solid);
+    const shade = group(world);
+    const footprint = floatShade(shade);
+    footprint.under(n, 2.63, 2.63, 0.042);
+    footprint.submit();
+    const reward = ornament(group(), item.id);
+    lots.push({ structure, plan, reward, solid, shade });
     const side = n.clone().cross(front).normalize();
     const path = (t) =>
       arc(front, n, t)
@@ -346,6 +359,27 @@ export function makeWorld(world) {
   bake(garden);
   shadow.submit();
   const effects = lighting(world, sites, lamps);
+  const paint = paintHouse(lots[0].structure);
+  // Keep the roots stable for picking, signs and night lights. Detach unused
+  // meshes since Raycaster also intersects hidden children.
+  function develop(count, profile) {
+    paint(profile);
+    lots.forEach((lot, i) => {
+      const open = i < count;
+      const active = open ? lot.structure : lot.plan;
+      if (lot.active !== active) {
+        lot.active?.removeFromParent();
+        sites[i].add(active);
+        lot.active = active;
+        lot.solid.size = open ? 1.885 : .91;
+        lot.shade.visible = open;
+        effects.facade(i, open);
+      }
+      const show = open && (i ? !!(profile.decor & (1 << (i-1))) : profile.done === 6);
+      if (show && lot.reward.parent !== sites[i]) sites[i].add(lot.reward);
+      if (!show && lot.reward.parent) lot.reward.removeFromParent();
+    });
+  }
   const localMeshes = [...garden.children, ...trees.children, ...fixed.children, ...world.children];
   const selectVisible = spatialView(world, localMeshes, terrain, water.water);
   // Reuse the same geometry. Only copy colour attributes on the first visit,
@@ -372,6 +406,12 @@ export function makeWorld(world) {
           g = orig[j + 1],
           b = orig[j + 2];
         if (g <= r * 1.12 || g <= b * 1.05) continue;
+        if (theme === 'lilac') {
+          dst[j] = g*.68 + r*.21;
+          dst[j+1] = g*.39 + b*.31;
+          dst[j+2] = Math.min(1, g*1.24+.085);
+          continue;
+        }
         dst[j] = frost ? g * g * 0.74 + r * 0.21 : Math.min(1, g * 2.15 + 0.09);
         dst[j + 1] = frost ? g * 0.96 + b * 0.31 : g * g * 0.81 + r * 0.27;
         dst[j + 2] = frost ? Math.min(1, g * 1.42 + 0.18) : 0.016 + b * 0.31;
@@ -381,6 +421,8 @@ export function makeWorld(world) {
   }
   return {
     sites,
+    lots,
+    develop,
     foliage,
     obstacles,
     boat: bridge.boat,

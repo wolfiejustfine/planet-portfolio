@@ -27,6 +27,7 @@ const assert = require('node:assert/strict');
         return draw.apply(this, arguments);
       };
     });
+    await require('./fixture.cjs')(p);
     await p.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '../dist/index.html'))).href);
     await p.evaluate(() => document.fonts.ready);
     assert(!(await p.locator('#flat').count()));
@@ -121,7 +122,8 @@ const assert = require('node:assert/strict');
       }
       await tap('.xclose');
     }
-    assert.equal(await p.locator('#seen').textContent(), 'Открыто 6 из 6');
+    assert.equal(await p.locator('#seen').textContent(), 'Задания 6/6 · Здания 6/6');
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['planet.course.v2.demo']).seen), [0,1,2,3,4,5]);
     console.log('Six modules, game, palette, night, playback, slides, progress OK');
     await wait(750);
     const previous = await draws();

@@ -37,6 +37,7 @@ function observe() {
     page.setDefaultTimeout(7500);
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(observe);
+    await require('./fixture.cjs')(page);
     await page.goto(file);
     await page.evaluate(() => document.fonts.ready);
     return page;

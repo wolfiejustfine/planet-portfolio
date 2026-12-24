@@ -258,9 +258,11 @@ export function lighting(world, sites, lamps) {
   }
   // The emissive panels and the porch use soft pools of light, without extra point lights.
   const colours = ['#fa73d3', '#85ffec', '#ffb347', '#f673c8', '#ffbf53'];
+  const facades = [];
   for (let i = 1; i < sites.length; i++) {
     const site = sites[i],
       lanterns = group(groupLights);
+    facades[i] = lanterns;
     lanterns.position.copy(site.position);
     lanterns.quaternion.copy(site.quaternion);
     const mat = haze.clone();
@@ -300,6 +302,7 @@ export function lighting(world, sites, lamps) {
   let night = false;
   groupLights.visible = false;
   return {
+    facade(i, show) { if (i) facades[i].visible = show; },
     night(v) {
       night = groupLights.visible = v;
       eveningLights(v);

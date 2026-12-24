@@ -129,6 +129,7 @@ function observe() {
         const page = await browser.newPage(config);
         await page.context().setOffline(true);
         await page.addInitScript(observe);
+        await require('./fixture.cjs')(page);
         await page.goto(pathToFileURL(path.resolve(files[j])).href);
         assert.equal(await page.locator('#flat').count(), 0);
         const tap = (sel) => page.locator(sel).tap();

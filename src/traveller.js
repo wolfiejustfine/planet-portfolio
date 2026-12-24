@@ -1,3 +1,4 @@
+import { wardrobe } from './identity.js';
 import * as T from 'three';
 import { stanceDuration } from './gait.js';
 import { tau, v, group, mesh, bake, ball, box, cyl, hoop, rod, glow } from './shapes.js';
@@ -399,5 +400,7 @@ export function traveller(parent) {
     lantern.quaternion.copy(arms[1].upper.quaternion).multiply(arms[1].elbow.quaternion).invert();
     lantern.rotateX(0.095 * sway - 0.036 * stride + 0.025 * Math.sin(time * 1.68));
   }
-  return { pose };
+  const dress = wardrobe(body, head);
+  dress({});
+  return { pose, body, dress };
 }

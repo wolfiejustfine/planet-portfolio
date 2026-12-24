@@ -37,9 +37,7 @@ const html = r('src/layout.html')
     '/*STYLE*/',
     () =>
       fonts +
-      (r('src/style.css') + '\n' + r('src/atlas.css')).replace('FALLBACK_IMG', () =>
-        fs.readFileSync('src/fallback.jpg').toString('base64'),
-      ),
+      ['style','atlas','course'].map(file => r('src/'+file+'.css')).join('\n'),
   )
   .replace('/*SCRIPT*/', () => outputFiles[0].text.replaceAll('</script', '<\\/script'))
   .replace(
