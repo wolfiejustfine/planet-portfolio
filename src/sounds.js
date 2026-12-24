@@ -1,3 +1,4 @@
+import { flightAudio } from './flightAudio.js';
 import sample from './garden.flac';
 import theme from './meadow.mp3';
 import cues from './garden.json';
@@ -18,7 +19,8 @@ export function sounds() {
     if (valid(saved?.restore) && (saved.restore.music || saved.restore.effects)) restore = saved.restore;
   } catch {}
   const muted = () => !levels.music && !levels.effects;
-  let ctx, buffer, master, music, effects, garden, stream, outside = true;
+  let inFlight = false;
+  let ship, ctx, buffer, master, music, effects, garden, stream, outside = true;
   let failed = false, themeRequested = false, nextBird = 3, nextDog = 18, lastStep = -1;
 
   function play(name, level, rate = 1, loop = false) {
@@ -45,6 +47,7 @@ export function sounds() {
     if (!ctx) {
       try {
         ctx = new AudioContext();
+        ship = flightAudio(ctx);
         master = ctx.createGain();
         effects = ctx.createGain();
         music = ctx.createGain();
@@ -76,10 +79,11 @@ export function sounds() {
   function mix() {
     if (!master) return;
     const now = ctx.currentTime;
+    ship.volume(document.hidden ? 0 : levels.effects / 100);
     effects.gain.setTargetAtTime(levels.effects / 100, now, 0.018);
     // Keep headroom for coincident footfalls and interface sounds.
     music.gain.setTargetAtTime(0.8 * levels.music / 100, now, 0.025);
-    master.gain.setTargetAtTime(!outside || document.hidden ? 0 : 1, now, 0.035);
+    master.gain.setTargetAtTime(inFlight || !outside || document.hidden ? 0 : 1, now, 0.035);
   }
   function apply() {
     try { localStorage.setItem(settings, JSON.stringify({ levels, restore })); } catch {}
@@ -98,7 +102,7 @@ export function sounds() {
   });
   let nextMix = 0;
   function environment(n, walk, dark) {
-    if (!buffer || !levels.effects || !outside || ctx.currentTime < nextMix) return;
+    if (!buffer || !levels.effects || inFlight || !outside || ctx.currentTime < nextMix) return;
     const now = ctx.currentTime;
     nextMix = now + 0.10;
     const distance = Math.max(0, bank(...chart(n)));
@@ -139,6 +143,13 @@ export function sounds() {
       mix();
     },
     environment,
+    flight(pilot, ready, external = false) {
+      if (inFlight !== !!pilot) {
+        inFlight = !!pilot;
+        mix();
+      }
+      ship?.fly(pilot && levels.effects ? { ...pilot, ready, outside: external } : null);
+    },
     button: () => play('bubble', 0.115, 1.07),
     door: () => play('drop', 0.14),
     jump: () => play('leap', 0.23, 1.32),

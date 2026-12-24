@@ -201,16 +201,35 @@ function proximity(n) {
       icon(sites[n][1]) + (accessible(n) ? sites[n][0] : 'Как открыть?') + (small() ? '' : ' · E');
   }
 }
+// Sunset is a temporary view per world. Keep the saved day/night preference
+// and the building inspector's independent lighting intact.
+const sunsets = new WeakSet();
+function lighting() {
+  const dusk = !tour && sunsets.has(data);
+  const dark = !dusk && (tour?.night ?? data.night);
+  engine?.setNight(dark, dusk);
+  document.body.classList.toggle('dark', dark);
+  $('#sunset').setAttribute('aria-pressed', String(dusk));
+  const b = $('#night');
+  b.innerHTML = icon(dark ? 'sun' : 'moon');
+  b.title = dark ? 'Включить день' : 'Включить ночь';
+  b.setAttribute('aria-label', b.title);
+}
+function sunset() {
+  if (!engine || tour) return;
+  if (sunsets.has(data)) sunsets.delete(data);
+  else sunsets.add(data);
+  lighting();
+}
+function toggleNight() {
+  const wasSunset = sunsets.delete(data);
+  night(wasSunset || !data.night);
+}
 function night(v, persist = true) {
   if (tour) tour.night = v;
   else data.night = v;
-  engine?.setNight(v);
+  lighting();
   if (!engine) preview(data);
-  document.body.classList.toggle('dark', v);
-  const b = $('#night');
-  b.innerHTML = icon(v ? 'sun' : 'moon');
-  b.title = v ? 'Включить день' : 'Включить ночь';
-  b.setAttribute('aria-label', b.title);
   if (persist) save();
 }
 function palette(i) {
@@ -376,7 +395,8 @@ $('#overview').onclick = () => walk(false, true);
 $('#reset').onclick = () => walk(engine.walking, true);
 $('#plus').onclick = () => engine.zoomBy(1.19);
 $('#minus').onclick = () => engine.zoomBy(1 / 1.19);
-$('#night').onclick = () => night(!data.night);
+$('#night').onclick = toggleNight;
+$('#sunset').onclick = sunset;
 const soundButton = $('#sound'),
   mixer = $('#mixer');
 function toggleMixer(open) {
@@ -553,7 +573,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!engine) {
-    if (code === 'KeyN') night(!data.night);
+    if (code === 'KeyN') toggleNight();
     if (code === 'KeyT') gallery();
     return;
   }
@@ -591,10 +611,11 @@ addEventListener('keydown', (e) => {
     if (engine.atStar) openAtlas();
     else if (engine.near >= 0) openSite(engine.near);
   }
+  if (code === 'KeyL' && !e.repeat) sunset();
   if (code === 'KeyP') walk(!engine.walking, true);
   if (code === 'KeyR' || code === 'Escape') walk(false, true);
   if (code === 'KeyT') gallery();
-  if (code === 'KeyN') night(!data.night);
+  if (code === 'KeyN') toggleNight();
   if (code === 'F1') {
     e.preventDefault();
     help();
@@ -718,7 +739,7 @@ function help() {
     ],
     [
       'Звук',
-      'Нажми на динамик. Передвигай ползунки «Музыка» и «Эффекты» по отдельности. Кнопка «Выключить всё» сохраняет выбранную громкость для следующего включения.',
+      'Нажми на динамик. Передвигай ползунки «Музыка» и «Эффекты» по отдельности. Звуки ракеты и сигнал готовности к посадке относятся к эффектам. Кнопка «Выключить всё» сохраняет выбранную громкость для следующего включения.',
     ],
     ['Вернуться на площадь', 'Нажми на прицел или R. Клавиша Esc закрывает окно работы.'],
     [
@@ -758,6 +779,11 @@ function help() {
       'Нажми на прицел или R. Вызови ракету на звезде или нажми U в любой точке.',
     ];
   }
+  if (engine)
+    tips.push([
+      'Поймать закат',
+      'Нажми на солнце над горизонтом или L. Закат продлится, пока ты снова не нажмёшь эту кнопку. Луна и клавиша N переключают день и ночь.',
+    ]);
   if (!engine) {
     tips[0] = [
       'Карта 2D',
@@ -1058,6 +1084,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function flightPhase(phase, start, finish) {
   const close = () => {
     cleanup();
+    audio.flight(null);
     transit = null;
     $('#stage').inert = false;
     delete document.body.dataset.flight;

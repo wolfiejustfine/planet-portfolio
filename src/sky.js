@@ -95,7 +95,9 @@ export function makeSky(onLoad) {
       (rnd() * 0.45 + 0.45);
     field.append(el);
   }
-  function frame(r, w, h, t, dark, view, rotation, walk, orbit = 0, wild = '') {
+  const sunUV = new T.Vector2(),
+    gold = new T.Color('#fffbd1');
+  function frame(r, w, h, t, dark, view, rotation, walk, orbit = 0, wild = '', sunset = 0) {
     const k = w / h;
     camera.left = -k;
     camera.right = k;
@@ -105,12 +107,19 @@ export function makeSky(onLoad) {
     sun.intensity = dark ? 0.64 : 2.45;
     env.color.set(dark ? '#6c70c9' : '#fffaff');
     sun.color.set(dark ? '#8597ff' : '#fff8e4');
-    clouds(view, rotation, t, walk, dark);
-    disk.material.opacity = walk * (1 - orbit);
-    disk.material.color.set(dark ? '#c3d6ff' : '#fff4d8');
-    disk.visible = walk > 0.005;
-    disk.position.set(-k * 0.535, 0.64, -15);
-    disk.scale.setScalar(0.68 * Math.max(0.6, aspect));
+    clouds(view, rotation, t, walk, dark, sunset);
+    const portrait = 1 - T.MathUtils.smoothstep(k, 0.64, 1.52);
+    const x = T.MathUtils.lerp(0.186, 0.6, portrait);
+    sunUV.set(T.MathUtils.lerp(0.2325 + portrait * 0.29, x, sunset), 0.82 - 0.16 * sunset);
+    // Keep the sun above the limb of the globe when leaving walking mode.
+    sunUV.x = T.MathUtils.lerp(0.16 + 0.09 * portrait, sunUV.x, walk);
+    sunUV.y = T.MathUtils.lerp(0.61 + 0.135 * portrait, sunUV.y, walk);
+    disk.material.opacity = Math.max(sunset, walk) * (1 - orbit);
+    disk.renderOrder = dark ? -4 : -1;
+    disk.material.color.set(dark ? '#c3d6ff' : '#fff4d8').lerp(gold, sunset);
+    disk.visible = disk.material.opacity > 0.005;
+    disk.position.set(k * (sunUV.x * 2 - 1), sunUV.y * 2 - 1, -15);
+    disk.scale.setScalar((0.68 + 0.2 * sunset) * Math.max(0.55, aspect) * (0.73 + 0.27 * walk));
     for (const obj of [probe, sat, moon, ring]) obj.visible = walk < 0.995;
     if (wild) {
       probe.visible = ring.visible = sat.visible = false;
@@ -133,6 +142,7 @@ export function makeSky(onLoad) {
     probe.scale.setScalar(0.071 * aspect);
     probe.rotation.z = -0.61 + 0.106 * Math.sin(t * 0.52);
     r.render(world, camera);
+    return sunUV;
   }
   return frame;
 }

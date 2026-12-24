@@ -73,6 +73,7 @@ export function cloudBelt(scene, onLoad) {
     drift: { value: new T.Vector2() },
     walk: { value: 0 },
     night: { value: 0 },
+    golden: { value: 0 },
   };
   // Reconstruct rays around the true tangent cone in view space. The main camera's
   // asymmetric projection also follows the offset used when opening a building.
@@ -101,7 +102,7 @@ export function cloudBelt(scene, onLoad) {
    }`,
     fragmentShader: `
    uniform sampler2D cloud;
-   uniform float night, walk;
+   uniform float night, walk, golden;
    varying vec2 tex;
    varying float distant;
    void main(){
@@ -116,7 +117,10 @@ export function cloudBelt(scene, onLoad) {
     day=mix(vec3(.74,.82,1.)+vec3(.39,.27,.12)*l,day,.30+.7*walk);
     vec3 dusk=mix(vec3(.25,.24,.60),vec3(.81,.8,1.),smoothstep(.2,1.,l));
     float opacity=sampleCloud.a*(.98-.1*distant)*mix(.87,1.,walk)*(1.-.23*night);
-    gl_FragColor=vec4(mix(day,dusk,night),opacity);
+    vec3 warm=mix(vec3(.48,.29,.63),vec3(.98,.44,.49),smoothstep(.2,.62,l));
+    warm=mix(warm,vec3(1.,.79,.46),smoothstep(.57,.84,l));
+    warm=mix(warm,vec3(1.,.98,.83),smoothstep(.8,1.,l));
+    gl_FragColor=vec4(mix(mix(day,dusk,night),warm,golden),opacity*(1.-.26*golden));
    }`,
   });
   material.forceSinglePass = true;
@@ -125,7 +129,7 @@ export function cloudBelt(scene, onLoad) {
   banks.renderOrder = -2;
   scene.add(banks);
 
-  return (camera, rotation, time, walk, dark) => {
+  return (camera, rotation, time, walk, dark, sunset) => {
     axis.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
     const distance = axis.length();
     axis.normalize();
@@ -142,5 +146,6 @@ export function cloudBelt(scene, onLoad) {
     uniforms.drift.value.set(wind - 0.18 * parallax, wind * 0.47 - 0.054 * parallax);
     uniforms.walk.value = walk;
     uniforms.night.value = Number(dark);
+    uniforms.golden.value = sunset;
   };
 }

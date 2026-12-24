@@ -1,3 +1,4 @@
+import { landLight } from './weather.js';
 import * as T from 'three';
 import { R, smooth } from './terrain.js';
 import { dice } from './paint.js';
@@ -371,7 +372,7 @@ export function growMeadow(parent, ground, id, compact, blocked) {
     feet: { value: new T.Vector3() },
     behind: { value: new T.Vector3() },
   };
-  const mat = fieldMaterial(uniforms);
+  const mat = landLight(fieldMaterial(uniforms));
   const core = blocked ? 9 : 9.96;
   const update = [instances(parent, mat, blades, false, compact, core)];
   if (blooms.length) update.push(instances(parent, mat, blooms, true, compact, core));

@@ -1,3 +1,4 @@
+import { landLight, lightBatches } from './weather.js';
 import * as T from 'three';
 import { R, tau, PI, v, group, ball, cyl, hoop, star, rod, bake, special, north } from './shapes.js';
 import { dice, softMap } from './paint.js';
@@ -121,6 +122,7 @@ function prism(g, bio, rng, ice, detail) {
   }
 }
 function pine(g, rng, detail) {
+  g.userData.sways = true;
   const c = rng() < 0.54 ? '#125771' : '#248998';
   cyl(g, '#724252', 0, 0.27, 0, 0.109, 0.175, 1.05, 8);
   for (let i = 0; i < 3; i++) {
@@ -175,6 +177,7 @@ function crown(g, c, x, y, z, w, h, d, l) {
   tree.geometry = crowns.get(key);
 }
 function tree(g, c, rng, detail) {
+  g.userData.sways = true;
   const wood = '#804237',
     tilt = rng() * 0.35 - 0.17;
   cyl(g, wood, 0, 0.43, 0, 0.114, 0.198, 1.35, 9).rotation.z = tilt;
@@ -209,6 +212,7 @@ function tree(g, c, rng, detail) {
   }
 }
 function mushroom(g, c, rng, detail) {
+  g.userData.sways = true;
   const h = 1.32 + rng() * 0.7;
   cyl(g, '#fff0c8', 0, h * 0.44, 0, 0.174, 0.365, h * 1.1, 14);
   ball(g, '#ffdb98', 0, h - 0.08, 0, 0.95, 0.188, 0.95, 14);
@@ -234,6 +238,7 @@ function mushroom(g, c, rng, detail) {
   }
 }
 function palm(g, rng, detail) {
+  g.userData.sways = true;
   const stem = group(g);
   stem.rotation.z = rng() * 0.66 - 0.33;
   cyl(stem, '#ae632a', 0, 0.8, 0, 0.084, 0.173, 2.1, 9);
@@ -446,13 +451,25 @@ export function wildMesh(id, palette = 0, near = false) {
     scenery = group(root);
   const { earth, sea, clock } = landform(region, near);
   root.add(earth, sea);
-  for (const p of [...region.landmarks, ...region.plants]) decorate(stand(scenery, p), p, bio, id, near);
+  const grove = group(root),
+    release = [];
+  for (const p of [...region.landmarks, ...region.plants]) {
+    const item = stand(scenery, p);
+    decorate(item, p, bio, id, near);
+    if (near && item.userData.sways) grove.add(item);
+  }
   bake(scenery);
+  if (near) {
+    landLight(earth.material);
+    if (sea.material.isMeshStandardMaterial) landLight(sea.material);
+    release.push(lightBatches(grove, true), lightBatches(scenery));
+  }
   landingStar(root);
   if (near) {
     const stones = group(root);
     scatter(stones, region);
     bake(stones);
+    release.push(lightBatches(stones));
     for (const obj of stones.children) obj.castShadow = false;
   }
   // Suspended motes, pollen, snow and sparks. The source of a volcanic
@@ -544,6 +561,7 @@ export function wildMesh(id, palette = 0, near = false) {
           o.material.dispose();
         }
       });
+      release.forEach((dispose) => dispose());
       earth.material.dispose();
       sea.material.dispose();
     },

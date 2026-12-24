@@ -157,7 +157,7 @@ export function star(p, c, x, y, z, r) {
 // Fill one indexed buffer per material. A template vertex is transformed only
 // once per instance. Keep seam vertices, author normals, UVs and vertex tints.
 const shared = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
-export function bake(root) {
+export function bake(root, anchored = false) {
   root.updateWorldMatrix(true, true);
   const inverse = root.matrixWorld.clone().invert();
   const bins = new Map();
@@ -185,6 +185,7 @@ export function bake(root) {
     }
     const position = attribute('position', 3);
     const normal = attribute('normal', 3);
+    const origins = anchored && attribute('treeRoot', 3);
     const uv = material.map && attribute('uv', 2);
     const color = material.vertexColors && attribute('color', 3);
     const index = vertices < 65535 ? new Uint16Array(indices) : new Uint32Array(indices);
@@ -197,6 +198,12 @@ export function bake(root) {
       matrix.multiplyMatrices(inverse, item.matrixWorld);
       normalMatrix.getNormalMatrix(matrix);
       const tint = item.material.color;
+      if (origins) {
+        // root.clear() detached the top-level stands, keeping their descendants.
+        let stand = item;
+        while (stand.parent) stand = stand.parent;
+        for (let i = 0; i < n; i++) stand.position.toArray(origins, (base + i) * 3);
+      }
       for (let i = 0, out = base * 3; i < n; i++, out += 3) {
         tmp.fromBufferAttribute(a.position, i).applyMatrix4(matrix).toArray(position, out);
         tmp.fromBufferAttribute(a.normal, i).applyNormalMatrix(normalMatrix).toArray(normal, out);

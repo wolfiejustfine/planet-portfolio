@@ -1,3 +1,5 @@
+import { weatherTime } from './weather.js';
+import { sunbeams } from './sunbeams.js';
 import { makeShip, spaceport } from './rocket.js';
 import { cockpit } from './cockpit.js';
 import { growMeadow, meadowTheme } from './meadow.js';
@@ -338,20 +340,39 @@ export function init(canvas, labels, events) {
   }
   addEventListener('resize', resize);
   resize();
-  function setNight(val) {
+  const shafts = sunbeams(compactGPU);
+  const sunsetSky = document.querySelector('#afterglow');
+  const evening = ['#ffa575', '#ffd7ad', '#a087d0', '#ffba66', '#ff8170', '#ffbeab'].map(
+    (c) => new T.Color(c),
+  );
+  let dusk = 0,
+    targetDusk = 0,
+    lastWindShadow = 0;
+  function setNight(val, sunset = false) {
     night = val;
-    scene.fog.color.set(val ? '#46568a' : '#bddffd');
+    targetDusk = Number(sunset);
+    if (val || still.matches) dusk = targetDusk;
     effects.night(val);
-    hemi.color.set(val ? '#acbcff' : '#fff8df');
-    hemi.groundColor.set(val ? '#8a6ac0' : '#bbdeff');
-    hemi.intensity = val ? (wild ? 1.38 : 1) : 1.59;
-    light.intensity = val ? 1.18 : 2.38;
-    light.color.set(val ? (wild?.region.id === 'magma' ? '#ff8b67' : '#809cff') : '#fff4d7');
-    rim.color.set(val ? '#9c8bff' : '#cff0ff');
-    rim.intensity = val ? 2.54 : 1.46;
-    glow.emissiveIntensity = val ? 3 : 0.35;
-    fill.intensity = val ? 0.696 : 1.17;
-    fill.color.set(val ? '#90bfff' : '#ffe6c8');
+    illuminate();
+  }
+  function illuminate() {
+    const val = night,
+      k = ease(dusk);
+    sunsetSky.style.opacity = k;
+    scene.fog.color.set(val ? '#46568a' : '#bddffd').lerp(evening[0], k);
+    hemi.color.set(val ? '#acbcff' : '#fff8df').lerp(evening[1], k);
+    hemi.groundColor.set(val ? '#8a6ac0' : '#bbdeff').lerp(evening[2], k);
+    hemi.intensity = val ? (wild ? 1.38 : 1) : 1.59 - 0.31 * k;
+    light.intensity = val ? 1.18 : 2.38 + 1.23 * k;
+    light.position.set(-11 - 5 * k, 15 + 4 * k, 21 - 13 * k);
+    light.color
+      .set(val ? (wild?.region.id === 'magma' ? '#ff8b67' : '#809cff') : '#fff4d7')
+      .lerp(evening[3], k);
+    rim.color.set(val ? '#9c8bff' : '#cff0ff').lerp(evening[4], k);
+    rim.intensity = val ? 2.54 : 1.46 + 1.83 * k;
+    glow.emissiveIntensity = val ? 3 : 0.35 + k;
+    fill.intensity = val ? 0.696 : 1.17 - 0.26 * k;
+    fill.color.set(val ? '#90bfff' : '#ffe6c8').lerp(evening[5], k);
     spot.position.set(-1.18, -0.61, 12.58);
     spot.visible = val;
     spot.intensity = val ? 3.59 : 0;
@@ -1143,6 +1164,7 @@ export function init(canvas, labels, events) {
   document.addEventListener('visibilitychange', resetInput);
   canvas.addEventListener('webglcontextlost', () => {
     contextLost = true;
+    audio.flight(null);
     resetInput();
   });
   canvas.addEventListener('webglcontextrestored', () => {
@@ -1161,6 +1183,7 @@ export function init(canvas, labels, events) {
       r.clear();
       if (course) {
         const { pilot, reached } = steerFlight(course, dt);
+        audio.flight(pilot, course.ready?.id, course.external);
         space.draw(r, w, h, course);
         if (reached) entryView = space.capture(r, w, h, course.target);
         if (!course.external) cabin.draw(r, w, h, tm, pilot);
@@ -1169,6 +1192,7 @@ export function init(canvas, labels, events) {
         const t = tm - cruise.start;
         const u = Math.min(t / cruise.duration, 1);
         const speed = ease(Math.min(u * 4, 1));
+        audio.flight({ thrust: speed, warp: speed });
         cabin.draw(r, w, h, tm, {
           text: cruise.title,
           level: 1,
@@ -1179,6 +1203,10 @@ export function init(canvas, labels, events) {
         });
       } else cabin.draw(r, w, h, tm, { text: 'Навигация', level: 1, thrust: 0.26 });
       return;
+    }
+    if (dusk !== targetDusk) {
+      dusk = still.matches ? targetDusk : dusk + clamp(targetDusk - dusk, -dt * 0.83, dt * 0.83);
+      illuminate();
     }
     if (reveal) construction(tm);
     const idle =
@@ -1208,6 +1236,7 @@ export function init(canvas, labels, events) {
       scene.fog.near = camera.position.distanceTo(tempCam) + 4.5;
       scene.fog.far = scene.fog.near + 17;
     } else pose(dt, tm);
+    weatherTime(still.matches ? 0 : tm, night, ease(dusk));
     grass.tick(
       still.matches ? 0 : tm,
       camera,
@@ -1224,6 +1253,7 @@ export function init(canvas, labels, events) {
     }
     if (
       need ||
+      (!still.matches && tm - lastWindShadow > (compactGPU ? 0.19 : 0.115)) ||
       sequence ||
       // Refresh once after zoom settles, using the final visible geometry.
       (zoomChanging && Math.abs(zoom - sZoom) < 0.002) ||
@@ -1235,6 +1265,7 @@ export function init(canvas, labels, events) {
     ) {
       r.shadowMap.needsUpdate = true;
       lastShadow.copy(world.quaternion);
+      lastWindShadow = tm;
     }
     const refreshLabels =
       need ||
@@ -1245,7 +1276,7 @@ export function init(canvas, labels, events) {
     need = false;
     if (previewCanvas) portrait(previewCanvas);
     r.clear();
-    sky(
+    const sunUV = sky(
       r,
       w,
       h,
@@ -1256,11 +1287,14 @@ export function init(canvas, labels, events) {
       sequence ? 1 : modeMix,
       dock.orbit,
       wild?.region.id,
+      ease(dusk),
     );
     r.clearDepth();
     r.render(scene, camera);
+    if (!night && !sequence) shafts(r, sunUV, ease(dusk), modeMix, still.matches ? 0 : tm);
     if (sequence) {
       const pilot = dock.pilot;
+      audio.flight(pilot);
       if (pilot) {
         if (!document.body.dataset.pilot) pilotMode(sequence.out ? 'launch' : 'landing');
         if (sequence.approach) space.blend(r, tm - sequence.start);
@@ -1285,6 +1319,9 @@ export function init(canvas, labels, events) {
   function rocketScene(out, label, done, approach) {
     const saved = bookmark();
     if (!out) {
+      // The first pose samples the landing site before the next animation frame.
+      // Keep the ground bus closed until the pilot actually leaves the cabin.
+      audio.flight({ thrust: 1, warp: 0.77 });
       arrive({ follow: true, cameraLift: floor(front) }, false);
       pose(0, stamp());
     }

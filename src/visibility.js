@@ -3,7 +3,7 @@ import * as T from 'three';
 // Static, planet-local meshes only. Keep the original buffers for picking and
 // the full shadow pass. Spatial bins only change the colour pass index range.
 const gridWidth = 2.6;
-const margin = 0.12; // includes wind and water displacement
+const margin = 0.32; // includes wind and water displacement
 const spare = 1.1; // keep nearby cells ready for the next turn of the camera
 function cellsFor(geometry) {
   const ids = geometry.index.array,

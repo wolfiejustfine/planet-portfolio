@@ -1655,3 +1655,39 @@ blockquote {
   .sights .catalogList button > .ico {width:16px}
   #modes button, .walking #enter {min-height:44px}
 }
+
+#afterglow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 52% 64% at 18% 34%, #fff5a9 0%, #ffc467cc 17%, #ff8e6880 39%, transparent 76%),
+    linear-gradient(175deg, #51449d, #c374d1 16%, #ff887f 32%, #ffd682 53%, #fc92aa 76%, #9362ba);
+  opacity: 0;
+}
+@media (max-aspect-ratio: 1/1) {
+  #afterglow { transform: scaleX(-1); }
+}
+#sunset {
+  color: #b94a24;
+  background: linear-gradient(160deg, #fffafe, #fff1ca);
+}
+#sunset[aria-pressed='true'] {
+  color: white;
+  background: linear-gradient(162deg, #ffae35, #fa6241 53%, #bc438c);
+  box-shadow: inset 0 2px 2px #ffffffa3, 0 4px 0 #8e3b80, 0 0 18px #ffae4599;
+}
+.no3d #sunset { display: none; }
+@media (max-width: 1140px) {
+  #sunset {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+  }
+  #mixer { z-index: 1; }
+}
+@media (max-width: 730px), (min-width: 851px) and (max-width: 960px) {
+  #sunset { right: 56px; }
+}
+@media (max-width: 380px) {
+  #sunset { right: 44px; }
+}

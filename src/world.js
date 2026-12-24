@@ -1,3 +1,4 @@
+import { landLight, lightBatches } from './weather.js';
 import { plot, ornament } from './plots.js';
 import { paintHouse } from './identity.js';
 import { spatialView } from './visibility.js';
@@ -351,8 +352,11 @@ export function makeWorld(world, orientation = world) {
   bake(fixed);
   fixed.children.forEach((o) => (o.castShadow = false));
   trees.name = 'grove';
-  bake(trees);
+  lightBatches(trees, true);
   bake(garden);
+  lightBatches(garden);
+  lightBatches(fixed);
+  landLight(terrain.material);
   shadow.submit();
   const effects = lighting(world, sites, lamps);
   // Roots, plans and awards outlive their buildings. Detach retired geometry
