@@ -52,6 +52,18 @@ function flatMap() {
     await page.addInitScript(inspectAudio);
     if (init) await page.addInitScript(init);
     await page.goto(url);
+    // Both the game and downloaded portfolios should carry their own tab icon.
+    const icon = await page.locator('head link[rel="icon"]').getAttribute('href');
+    assert.match(icon, /^data:image\/png;base64,/);
+    assert.deepEqual(
+      await page.evaluate(async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      }, icon),
+      [64, 64],
+    );
     await page.evaluate(() => document.fonts.ready);
     return page;
   }

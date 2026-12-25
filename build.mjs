@@ -33,6 +33,7 @@ const legal = ['three', '@fontsource-variable/nunito', '@fontsource-variable/man
   .map((p) => r('node_modules/' + p + '/LICENSE'))
   .join('\n');
 const html = r('src/layout.html')
+  .replace('/*FAVICON*/', fs.readFileSync('src/favicon.png').toString('base64'))
   .replace(
     '/*STYLE*/',
     () =>
